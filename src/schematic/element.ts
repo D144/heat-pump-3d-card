@@ -84,13 +84,16 @@ export class HeatPumpSchematic extends LitElement {
     const width = this.width ?? this._measured;
     const arrangement = chooseArrangement(width, wide);
     const l = arrangement === 'wide' ? wide : arrangement === 'columns' ? layoutColumns(m, this.lang) : layoutUpright(m, this.lang, width || undefined);
+    // a room's pipes run inside its frame, so those frames are drawn first
+    const rooms = new Set(m.zones.map((z) => `zone_${z.index}`));
+    const boxes = (frames: typeof l.frames) => frames.map((f) => svg`<rect class="box" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="10"/>`);
     // on a very wide card the drawing stops growing before it looks blown up
     const max = arrangement === 'upright' ? UPRIGHT_MAX : Math.round(l.width * 1.35);
     return html`<svg class="drawing ${arrangement} ${m.cooling ? 'cooling' : ''}" data-arrangement=${arrangement} viewBox="0 0 ${l.width} ${l.height}"
       style="max-width:${max}px" role="group" aria-label=${this.label || nothing}>${DEFS}
       ${l.outdoorWidth ? svg`<rect class="outside" x="0" y="0" width=${l.outdoorWidth} height=${l.height} rx="14"/>` : nothing}
-      ${this._pipes(l, m)}
-      ${l.frames.map((f) => svg`<rect class="box" x=${f.x} y=${f.y} width=${f.w} height=${f.h} rx="10"/>`)}
+      ${boxes(l.frames.filter((f) => rooms.has(f.id)))}${this._pipes(l, m)}
+      ${boxes(l.frames.filter((f) => !rooms.has(f.id)))}
       ${l.devices.map((d) => this._device(d, m, arrangement))}
       ${l.texts.map((x) => this._text(x, m))}
       ${this._targets(l, m)}</svg>`;
@@ -122,7 +125,7 @@ export class HeatPumpSchematic extends LitElement {
       : d.kind === 'volumiser' ? !!m.on.volumiser_out
       : m.compressor;
     const look: SymbolState = {
-      on, fanOn: zone?.fanOn, flame: m.flame, fuel: m.fuel, diverter: m.diverter, pelletLevel: m.pelletLevel, separator: m.parts.separator,
+      on, flowing: zone?.flowing, fanOn: zone?.fanOn, flame: m.flame, fuel: m.fuel, diverter: m.diverter, pelletLevel: m.pelletLevel, separator: m.parts.separator,
       water: d.kind === 'cylinder' ? m.water.dhw : d.kind === 'buffer' ? m.water.buffer : undefined,
       display: arrangement === 'wide' ? m.temps.flow.replace(/\s*°.*$/, '°') : undefined,
     };

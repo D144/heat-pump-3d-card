@@ -8,6 +8,8 @@ import { plumbing } from './plumbing';
 import { t, type Lang } from '../i18n';
 
 const NAME = 19, SMALL = 16;
+/** Room for a zone's name between its supply and return pipes. */
+const NAME_W = 116;
 /** A zone row: supply bar, frame, return bar. */
 const ROW_H = 180, ROW_GAP = 24, GROUP_GAP = 88;
 
@@ -215,7 +217,7 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
   const most = Math.max(...rows.flat().map((r) => r.zones.length));
   const pumped = pl.groups.some((g) => g.pump);
   const gx = Math.max(pumped ? x + 200 : x + 80, pumped ? 0 : routeEnd);
-  const zx = gx + 16, cw = most > 2 ? 136 : 158;
+  const zx = gx + 16, cw = 154;
   let right = zx + cw * most;
   const starts = pl.groups.map((g, i) => ({ y: rows[i][0].yf, keys: g.keys }));
   const isDirect = parts.direct;
@@ -223,17 +225,22 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
   else s.pipe('distribution', mains, 'flow', [P, [fr, P[1]]]);
   s.riser('supply_riser', 'flow', fr, isDirect ? S : P[1], starts, true);
   const jr = isDirect ? B : R[1];
-  s.riser('return_riser', 'return', rr, jr, pl.groups.flatMap((g, i) => rows[i].map((r) => ({ y: r.yr, keys: g.keys }))), false);
+  /** Water passes a row's rooms only for an open one. A lone row's lead, and the run through the valve, follow the pump. */
+  const rowKeys = (i: number, k: number, dir: 'flow' | 'return') =>
+    (rows[i].length === 1 ? pl.groups[i].keys : rows[i][k].zones.map((z) => `zone_${z.index}_${dir}`));
+  s.riser('return_riser', 'return', rr, jr, pl.groups.flatMap((g, i) => rows[i].map((r, k) => ({ y: r.yr, keys: k || !g.valve ? rowKeys(i, k, 'return') : g.keys }))), false);
   if (isDirect) homeward([[rr, B]]);
   else s.pipe('distribution_return', mains, 'return', [[rr, jr], R]);
 
   pl.groups.forEach((g, i) => {
     const [top] = rows[i];
     let from: Pt = [fr, top.yf];
+    let bypassX = rr;
     if (g.valve) {
       const v = s.device('mixing_valve', 'mixing_valve', x + 72, top.yf - 24);
       s.pipe('to_valve', g.keys, 'flow', [from, portOf(v, 'hot')]);
       const cold = portOf(v, 'cold');
+      bypassX = cold[0];
       s.pipe('bypass', g.keys, 'return', [[cold[0], top.yr], cold]);
       from = portOf(v, 'out');
     }
@@ -246,24 +253,32 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
     s.text(`${g.id}_label`, zx, top.yf - 14, g.value === undefined ? g.label : `${g.label} ·`, { tone: 'muted', anchor: 'start', value: g.value, max: room });
     right = Math.max(right, zx + room);
     rows[i].forEach((row, k) => {
-      const lastX = zx + cw * (row.zones.length - 0.5);
-      if (k) {
-        const above = rows[i][k - 1].yf;
-        s.pipe(`${g.id}_down_${k}`, g.keys, 'flow', [[gx, above], [gx, row.yf]]);
+      const wrapped = rows[i].length > 1;
+      if (!k && wrapped) {
+        s.pipe(`${g.id}_supply`, g.keys, 'flow', [from, [gx, row.yf]]);
         from = [gx, row.yf];
       }
-      s.pipe(`${g.id}_supply_${k}`, g.keys, 'flow', [from, [lastX, row.yf]]);
-      s.pipe(`${g.id}_return_${k}`, g.keys, 'return', [[lastX, row.yr], [rr, row.yr]]);
+      if (k) {
+        const above = rows[i][k - 1].yf;
+        s.pipe(`${g.id}_down_${k}`, rows[i].slice(k).flatMap((r) => r.zones.map((z) => `zone_${z.index}_flow`)), 'flow', [[gx, above], [gx, row.yf]]);
+        from = [gx, row.yf];
+      }
+      const inX = (n: number) => zx + cw * n + 14, outX = (n: number) => zx + cw * (n + 1) - 17;
+      const home: Pt = [k ? rr : bypassX, row.yr];
+      if (home[0] !== rr) s.pipe(`${g.id}_return`, g.keys, 'return', [home, [rr, row.yr]]);
+      s.rail(`${g.id}_supply_${k}`, 'flow', [from], rowKeys(i, k, 'flow'), row.zones.map((z, n) => ({ at: [inX(n), row.yf], key: `zone_${z.index}_flow` })), true);
+      s.rail(`${g.id}_return_${k}`, 'return', [home], rowKeys(i, k, 'return'), row.zones.map((z, n) => ({ at: [outX(n), row.yr], key: `zone_${z.index}_return` })), false);
       row.zones.forEach((z, n) => {
-        const cx = zx + cw * (n + 0.5);
-        const f = { id: `zone_${z.index}`, x: cx - cw / 2 + 5, y: row.yf + 20, w: cw - 10, h: ROW_H - 40, role: `zone_${z.index}` };
+        const cx = zx + cw * n + 69;
+        const f = { id: `zone_${z.index}`, x: zx + cw * n + 5, y: row.yf + 20, w: cw - 10, h: ROW_H - 40, role: `zone_${z.index}` };
         s.frames.push(f);
-        s.pipe(`zone_${z.index}_flow`, [`zone_${z.index}_flow`], 'flow', [[cx, row.yf], [cx, f.y]]);
-        s.pipe(`zone_${z.index}_return`, [`zone_${z.index}_return`], 'return', [[cx, f.y + f.h], [cx, row.yr]]);
-        s.device(`zone_${z.index}`, z.type, cx - 44, f.y + 16, { role: `zone_${z.index}`, zone: z.index });
-        const lines = wrapText(z.name, SMALL, cw - 18), two = lines.length > 1;
-        lines.forEach((line, j) => s.text(`zone_${z.index}_name${j ? '_2' : ''}`, cx, f.y + (two ? 95 + 17 * j : 102), line, { max: cw - 18, zone: z.index, whole: z.name }));
-        s.text(`zone_${z.index}_value`, cx, f.y + (two ? 131 : 125), z.value, { max: cw - 18, tone: 'muted', zone: z.index });
+        const d = s.device(`zone_${z.index}`, z.type, cx - 44, f.y + 16, { role: `zone_${z.index}`, zone: z.index });
+        const into = portOf(d, 'in'), out = portOf(d, 'out');
+        s.pipe(`zone_${z.index}_flow`, [`zone_${z.index}_flow`], 'flow', [[inX(n), row.yf], [inX(n), into[1]], into]);
+        s.pipe(`zone_${z.index}_return`, [`zone_${z.index}_return`], 'return', [out, [outX(n), out[1]], [outX(n), row.yr]]);
+        const lines = wrapText(z.name, SMALL, NAME_W), two = lines.length > 1;
+        lines.forEach((line, j) => s.text(`zone_${z.index}_name${j ? '_2' : ''}`, cx, f.y + (two ? 95 + 17 * j : 102), line, { max: NAME_W, zone: z.index, whole: z.name }));
+        s.text(`zone_${z.index}_value`, cx, f.y + (two ? 131 : 125), z.value, { max: NAME_W, tone: 'muted', zone: z.index });
       });
     });
   });

@@ -61,7 +61,8 @@ export function problems(l: Layout, m: SchematicModel): string[] {
   const texts = l.texts.map((t) => ({ t, b: textBox(t) }));
   const span = new Map(l.pipes.map((p) => [p, segBox([[Math.min(...p.pts.map((q) => q[0])), Math.min(...p.pts.map((q) => q[1]))],
     [Math.max(...p.pts.map((q) => q[0])), Math.max(...p.pts.map((q) => q[1]))]], 1)]));
-  const framed = (d: PlacedDevice) => l.frames.some((f) => inside(d.box, f));
+  // a room's pipes run through its frame to the emitter itself; other framed devices are connected at the frame
+  const framed = (d: PlacedDevice) => d.zone === undefined && l.frames.some((f) => inside(d.box, f));
   const ports = l.devices.filter((d) => !framed(d)).flatMap((d) => Object.keys(DEVICE[d.kind].ports).map((k) => ({ d, k, p: portOf(d, k) })));
   if (JSON.stringify(l).includes('null') && !Number.isFinite(l.width + l.height)) out.push('not a number');
 
@@ -88,6 +89,7 @@ export function problems(l: Layout, m: SchematicModel): string[] {
       const mid: Pt = [(s[0][0] + s[1][0]) / 2, (s[0][1] + s[1][1]) / 2];
       for (const d of [...l.devices.filter((x) => !framed(x)).map((x) => ({ id: x.id, box: x.box })), ...l.frames.map((f) => ({ id: f.id, box: f }))]) {
         if (!hit(segBox(s, 0.1), d.box, 3)) continue;
+        if (p.id.startsWith(`${d.id}_`) && l.frames.some((f) => f.id === d.id && f === d.box)) continue;
         // a pipe may reach a connection just inside the outline, not run on through the device
         const joined = ports.some((o) => o.d.id === d.id && (near(o.p, s[0]) || near(o.p, s[1])));
         const inner = { x: d.box.x + 3, y: d.box.y + 3, w: d.box.w - 6, h: d.box.h - 6 };
@@ -132,6 +134,14 @@ function hitLength(s: readonly [Pt, Pt], u: readonly [Pt, Pt]): number {
   const v = s[0][0] === s[1][0] ? 1 : 0;
   if (Math.abs(s[0][1 - v] - u[0][1 - v]) > 0.6) return 0;
   return Math.min(Math.max(s[0][v], s[1][v]), Math.max(u[0][v], u[1][v])) - Math.max(Math.min(s[0][v], s[1][v]), Math.min(u[0][v], u[1][v]));
+}
+
+/** Moving pipes with an end that touches no other moving pipe, device or frame: water running into a closed branch. */
+export function deadEnds(l: Layout, m: SchematicModel): string[] {
+  const moving = l.pipes.filter((p) => p.keys.some((k) => m.on[k]));
+  const ports = l.devices.flatMap((d) => Object.keys(DEVICE[d.kind].ports).map((k) => portOf(d, k)));
+  return moving.flatMap((p) => [p.pts[0], p.pts[p.pts.length - 1]].filter((end) => !ports.some((o) => near(o, end)) && !l.frames.some((f) => onEdge(end, f))
+    && !moving.some((q) => q !== p && q.kind === p.kind && segs(q.pts).some((s) => onSeg(end, s)))).map((end) => `${p.id} at ${end}`));
 }
 
 /** Lays out every plant in both languages; each distinct problem once, with the first plant that shows it. */

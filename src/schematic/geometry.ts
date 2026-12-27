@@ -5,7 +5,7 @@ export interface Box { x: number; y: number; w: number; h: number }
 export type DeviceKind = 'outdoor_split' | 'outdoor_monobloc' | 'hydro' | 'controller' | 'boiler_wall' | 'boiler_floor' | 'boiler_pellet'
   | 'cylinder' | 'buffer' | 'header' | 'volumiser' | 'diverter' | 'mixing_valve' | 'pump' | 'underfloor' | 'radiator' | 'fan_coil';
 
-/** Natural size and pipe connections of every device drawing. Emitters connect at the edge of their zone's frame. */
+/** Natural size and pipe connections of every device drawing. Emitters take water in at the upper left and give it back at the lower right. */
 export const DEVICE: Record<DeviceKind, { w: number; h: number; ports: Record<string, Pt> }> = {
   outdoor_split: { w: 157, h: 200, ports: { liquid: [157, 158], gas: [157, 169] } },
   outdoor_monobloc: { w: 174, h: 200, ports: { flow: [174, 152], return: [174, 169] } },
@@ -21,9 +21,9 @@ export const DEVICE: Record<DeviceKind, { w: number; h: number; ports: Record<st
   diverter: { w: 46, h: 72, ports: { in: [0, 47], heat: [46, 47], dhw: [23, 72] } },
   mixing_valve: { w: 48, h: 48, ports: { hot: [0, 24], out: [48, 24], cold: [24, 48] } },
   pump: { w: 30, h: 59, ports: { in: [15, 59], out: [15, 0] } },
-  underfloor: { w: 88, h: 62, ports: {} },
-  radiator: { w: 88, h: 62, ports: {} },
-  fan_coil: { w: 88, h: 62, ports: {} },
+  underfloor: { w: 88, h: 62, ports: { in: [0, 12], out: [88, 50] } },
+  radiator: { w: 88, h: 62, ports: { in: [0, 12], out: [88, 50] } },
+  fan_coil: { w: 88, h: 62, ports: { in: [0, 12], out: [88, 50] } },
 };
 
 /** `cw`: a quarter turn clockwise (a pump on a horizontal pipe). `swap`: x and y exchanged (a valve on an upright pipe). */
@@ -146,6 +146,17 @@ export class Sheet {
         this.pipe(`${id}_${tap.y}`, [...keys], kind, out ? [[x, next], [x, tap.y]] : [[x, tap.y], [x, next]]);
       });
     }
+  }
+
+  /**
+   * A circuit's pipe past its rooms, nearest first: one pipe per stretch. `lead` is the run up to the first room; each
+   * later stretch carries water only while a room beyond it does.
+   */
+  rail(id: string, kind: PipeKind, lead: Pt[], leadKeys: string[], rooms: { at: Pt; key: string }[], out: boolean): void {
+    rooms.forEach(({ at }, i) => {
+      const run: Pt[] = i ? [rooms[i - 1].at, at] : [...lead, at];
+      this.pipe(i ? `${id}_after_${i}` : id, i ? rooms.slice(i).map((r) => r.key) : leadKeys, kind, out ? run : run.reverse());
+    });
   }
 
   finish(width: number, height: number, outdoorWidth = 0): Layout {

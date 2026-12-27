@@ -10,7 +10,7 @@ import { t, type Lang } from '../i18n';
 const NAME = 15, SMALL = 13;
 /** Distance of a row's edge, the plant's rails, and the circuits' outer and inner rails from the block's edge. */
 const EDGE = 62, RAIL = 26, OUTER = 12, INNER = 38;
-const ROW = 82, GAP = 14, ZONE = 54, ZONE_GAP = 8;
+const ROW = 82, GAP = 14, ZONE = 64, ZONE_GAP = 8;
 /** How far the supply and the return leave the plant below its last row (side by side: apart, so they can cross). */
 const EXIT = 16;
 
@@ -157,20 +157,24 @@ class Block {
       if (g.value !== undefined) s.text(`${g.id}_value`, left, j + 51, g.value, { size: SMALL, anchor: 'start', tone: 'muted', max: right - left });
       s.text(`${g.id}_label`, left, j + (g.valve ? 62 : g.value !== undefined ? 32 : g.pump ? 38 : 20), g.label, { size: SMALL, anchor: 'start', tone: 'muted', max: right - left });
       const top = j + (g.valve ? 90 : g.pump ? 60 : 34);
+      const ins: { at: Pt; key: string }[] = [], outs: { at: Pt; key: string }[] = [];
       g.zones.forEach((z, k) => {
-        const zy = top + k * (ZONE + ZONE_GAP), c = zy + ZONE / 2;
+        const zy = top + k * (ZONE + ZONE_GAP);
         const id = `zone_${z.index}`;
         s.frames.push({ id, x: left, y: zy, w: right - left, h: ZONE, role: id });
-        s.pipe(`${id}_flow`, [`${id}_flow`], 'flow', [[x1, c], [left, c]]);
-        s.pipe(`${id}_return`, [`${id}_return`], 'return', [[right, c], [x2, c]]);
-        s.device(id, z.type, left + 8, zy + 8, { scale: 0.62, role: id, zone: z.index });
-        s.text(`${id}_name`, left + 74, zy + 23, z.name, { size: NAME, anchor: 'start', max: right - left - 80, zone: z.index });
-        s.text(`${id}_value`, left + 74, zy + 42, z.value, { size: SMALL, anchor: 'start', max: right - left - 80, tone: 'muted', zone: z.index });
+        const d = s.device(id, z.type, left + 8, zy + 8, { scale: 0.62, role: id, zone: z.index });
+        const into = portOf(d, 'in'), out = portOf(d, 'out'), low = zy + ZONE - 9;
+        // the return passes under the name and the value
+        s.pipe(`${id}_flow`, [`${id}_flow`], 'flow', [[x1, into[1]], into]);
+        s.pipe(`${id}_return`, [`${id}_return`], 'return', [out, [out[0] + 6, out[1]], [out[0] + 6, low], [x2, low]]);
+        ins.push({ at: [x1, into[1]], key: `${id}_flow` });
+        outs.push({ at: [x2, low], key: `${id}_return` });
+        s.text(`${id}_name`, left + 76, zy + 21, z.name, { size: NAME, anchor: 'start', max: right - left - 82, zone: z.index });
+        s.text(`${id}_value`, left + 76, zy + 39, z.value, { size: SMALL, anchor: 'start', max: right - left - 82, tone: 'muted', zone: z.index });
       });
-      const last = top + (g.zones.length - 1) * (ZONE + ZONE_GAP) + ZONE / 2;
-      s.pipe(`${g.id}_supply`, g.keys, 'flow', [...from, [x1, last]]);
-      s.pipe(`${g.id}_return`, g.keys, 'return', [[x2, last], [x2, j], [X2, j]]);
-      y = last + ZONE / 2 + 22;
+      s.rail(`${g.id}_supply`, 'flow', from, g.keys, ins, true);
+      s.rail(`${g.id}_return`, 'return', [[X2, j], [x2, j]], g.keys, outs, false);
+      y = top + g.zones.length * (ZONE + ZONE_GAP) - ZONE_GAP + 22;
     }
     return { taps, end: y - 22 };
   }
