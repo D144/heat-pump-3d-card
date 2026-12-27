@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { validateConfig, type HeatPumpCardConfig } from '../src/config';
+import { SCHEMATIC_TAG } from '../src/identity';
+import '../src/schematic/element';
+import type { HeatPumpSchematic } from '../src/schematic/element';
+import { layoutUpright } from '../src/schematic/layout-upright';
+import { buildModel } from '../src/schematic/model';
+import { deriveState } from '../src/state/derive';
+import { makeHass } from './preset-hass';
+import { zones } from './schematic-plants';
+
+const E = { compressor_running: 'binary_sensor.c', duty: 'sensor.duty', flow_temp: 'sensor.flow', dhw_top: 'sensor.top', dhw_bottom: 'sensor.bottom',
+  buffer_top: 'sensor.top', buffer_bottom: 'sensor.bottom', secondary_pump_running: 'binary_sensor.p', boiler_running: 'binary_sensor.b' };
+const states = (over: Record<string, string> = {}) => makeHass(Object.fromEntries(Object.entries({ 'binary_sensor.c': 'on', 'sensor.duty': 'Heating',
+  'sensor.flow': '34.1', 'sensor.top': '46.2', 'sensor.bottom': '39.3', 'binary_sensor.p': 'on', ...over }).map(([k, state]) => [k, { state }])));
+const cfgOf = (raw: object = {}) => validateConfig({ template: 'buffered', mixing_valve: true, zones: zones(2, 2, (i) => `Room ${i}`), entities: E, ...raw });
+
+async function show(cfg: HeatPumpCardConfig, over: Record<string, string> | null = {}, props: Partial<HeatPumpSchematic> = {}) {
+  const el = document.createElement(SCHEMATIC_TAG) as HeatPumpSchematic;
+  Object.assign(el, { config: cfg, state: over ? deriveState(cfg, states(over), 'en') : undefined, lang: 'en', width: 1300, ...props });
+  document.body.append(el);
+  await el.updateComplete;
+  const all = (sel: string) => [...el.shadowRoot!.querySelectorAll<SVGElement>(sel)];
+  return { el, all, one: (sel: string) => all(sel)[0], text: () => el.shadowRoot!.querySelector('.drawing')!.textContent! };
+}
+afterEach(() => document.body.replaceChildren());
+
+describe('schematic element', () => {
+  it('draws_every_device_of_the_model', async () => {
+    const BOILER = { template: 'separated', separator: 'header' };
+    for (const raw of [{}, { template: 'heating_only' }, { template: 'direct', inline_volumiser: true }, { ...BOILER, source: 'boiler', boiler: { fuel: 'gas' } },
+      { ...BOILER, source: 'boiler', boiler: { fuel: 'pellet' } }, { ...BOILER, source: 'hybrid', boiler: { fuel: 'oil' }, unit: { kind: 'monobloc' } }]) {
+      const cfg = cfgOf(raw);
+      const { all } = await show(cfg, {}, { width: 360 });
+      expect(all('[data-device]').map((d) => d.dataset.device)).toEqual(layoutUpright(buildModel(cfg, undefined, 'en'), 'en').devices.map((d) => d.id));
+      for (const d of all('[data-device]')) expect(d.querySelectorAll('rect,path,circle').length, d.dataset.device).toBeGreaterThan(1);
+    }
+  });
+
+  it('only_running_pipes_are_dashed', async () => {
+    const cfg = cfgOf();
+    const { all } = await show(cfg);
+    const on = all('.dash').map((d) => d.dataset.pipe);
+    expect(on).toContain('supply');
+    expect(on).toContain('mixed_supply_0');
+    expect(on).not.toContain('to_dhw');
+    expect(all('.pipe').filter((p) => p.classList.contains('on')).map((p) => p.dataset.pipe).sort()).toEqual([...on].sort());
+  });
+
+  it('no_data_is_grey_and_still', async () => {
+    for (const width of [360, 800, 1300]) {
+      const { all, text } = await show(cfgOf(), null, { width });
+      expect(all('.pipe').length).toBeGreaterThan(5);
+      expect(all('.dash, .spin, .glow, .flame, .pipe.on')).toEqual([]);
+      expect(text()).toContain('—');
+    }
+  });
+
+  it('fans_follow_the_compressor', async () => {
+    expect((await show(cfgOf())).all('[data-device="outdoor"] .spin')).toHaveLength(2);
+    expect((await show(cfgOf(), { 'binary_sensor.c': 'off' })).all('[data-device="outdoor"] .spin')).toHaveLength(0);
+  });
+
+  it('pump_follows_its_circuit', async () => {
+    const { all } = await show(cfgOf());
+    expect(all('[data-device="mixed_pump"] .spin')).toHaveLength(1);
+    expect(all('[data-device="direct_pump"] .spin')).toHaveLength(0);      // no reading: never guessed
+  });
+
+  it('flame_needs_a_burner_signal', async () => {
+    for (const fuel of ['gas', 'oil', 'pellet', 'electric']) {
+      const cfg = cfgOf({ template: 'separated', source: 'boiler', boiler: { fuel } });
+      expect((await show(cfg, { 'binary_sensor.b': 'on' })).all('.flame'), fuel).toHaveLength(1);
+      expect((await show(cfg)).all('.flame'), fuel).toHaveLength(0);
+    }
+  });
+
+  it('pick_by_click_and_keyboard', async () => {
+    const { el, one } = await show(cfgOf());
+    const picked: string[] = [];
+    el.addEventListener('schematic-pick', (e) => picked.push((e as CustomEvent).detail.role));
+    const dhw = one('[data-role="dhw"]');
+    expect([dhw.getAttribute('role'), dhw.getAttribute('tabindex'), dhw.getAttribute('aria-label')]).toEqual(['button', '0', expect.stringMatching(/^Hot water.*46\.2/)]);
+    dhw.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    for (const key of ['Enter', ' ', 'a']) dhw.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    expect(picked).toEqual(['dhw', 'dhw', 'dhw']);
+    expect(one('[data-role="outdoor"]')).toBeUndefined();                  // no entity: nothing to open
+  });
+
+  it('picks_the_configured_zone', async () => {
+    const cfg = cfgOf({ zones: [{ name: 'A', type: 'radiator', circuit: 'direct', temperature: 'sensor.a' }, { name: 'B', type: 'underfloor', circuit: 'mixed', temperature: 'sensor.b' }] });
+    const { el, all } = await show(cfg);
+    let role = '';
+    el.addEventListener('schematic-pick', (e) => { role = (e as CustomEvent).detail.role; });
+    all('[role="button"]').find((b) => b.getAttribute('aria-label')!.startsWith('B,'))!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(role).toBe('zone_1');
+  });
+
+  it('engineer_shows_tank_bottoms', async () => {
+    expect((await show(cfgOf())).text()).not.toContain('39.3');
+    expect((await show(cfgOf(), {}, { engineer: true })).text()).toContain('39.3');
+  });
+
+  it('width_picks_the_arrangement', async () => {
+    const { el, one } = await show(cfgOf(), {}, { width: 0 });
+    const at = async (width: number) => { el.width = width; await el.updateComplete; return one('.drawing').dataset.arrangement; };
+    expect([await at(0), await at(360), await at(760), await at(1300), await at(0)]).toEqual(['upright', 'upright', 'columns', 'wide', 'upright']);
+    expect(el.shadowRoot!.innerHTML).not.toContain('NaN');
+  });
+
+  it('cut_name_keeps_the_full_name', async () => {
+    const name = 'A very long living room name <b>x</b> that cannot possibly fit';
+    const { all, el } = await show(cfgOf({ zones: [{ name, type: 'radiator', circuit: 'mixed' }] }));
+    expect(all('title').map((t) => t.textContent)).toContain(name);
+    expect(el.shadowRoot!.querySelector('b')).toBeNull();
+  });
+
+  it('cooling_uses_the_3d_colours', async () => {
+    expect((await show(cfgOf(), { 'sensor.duty': 'Cooling' })).one('.drawing').classList.contains('cooling')).toBe(true);
+  });
+});

@@ -94,6 +94,10 @@ export function problems(l: Layout, m: SchematicModel): string[] {
         if (!joined || inside({ x: mid[0], y: mid[1], w: 0, h: 0 }, inner)) out.push(`pipe ${p.id} through ${d.id}`);
       }
     }
+    for (const [x, y] of p.hops) {        // the bridge is 18 wide and must fit between corners and other bridges
+      const run = segs(p.pts).find((s) => s[0][1] === s[1][1] && onSeg([x, y], s))!;
+      if (run.some((c) => Math.abs(c[0] - x) < 10) || p.hops.some((h) => h[1] === y && h[0] !== x && Math.abs(h[0] - x) < 18)) out.push(`pipe ${p.id} has no room for its bridge at ${x},${y}`);
+    }
     for (const end of [p.pts[0], p.pts[p.pts.length - 1]]) {
       const ok = ports.some((o) => near(o.p, end)) || l.frames.some((f) => onEdge(end, f))
         || l.pipes.some((q) => q !== p && q.kind === p.kind && segs(q.pts).some((s) => onSeg(end, s)));
