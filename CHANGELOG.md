@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.2.0-beta.1
+
+**Beta: please try the new 2D view and tell us what you see.**
 
 A new 2D view that shows your whole installation, moving.
 
