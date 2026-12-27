@@ -7,6 +7,8 @@ import type { DeviceKind } from './geometry';
 export interface SymbolState {
   /** Running: fans, pump, coil, warm emitter. */
   on: boolean;
+  /** Water passing through an emitter. */
+  flowing?: boolean;
   /** A fan coil's own fan. */
   fanOn?: boolean;
   /** 0 (off or unknown) to 1. */
@@ -95,7 +97,10 @@ const hopper = (level: number | null | undefined) => {
     ${line('M60 178L84 158', '#5e6a7e', 8)}`;
 };
 
-const pipeCoil = 'M12 0V12H76v12H12v12H76v12H12';
+/** From the supply (upper left) to the return (lower right), as DEVICE's ports say. */
+const pipeCoil = 'M0 12H74a4.75 4.75 0 0 1 0 9.5H14a4.75 4.75 0 0 0 0 9.5H74a4.75 4.75 0 0 1 0 9.5H14a4.75 4.75 0 0 0 0 9.5H88';
+/** Water inside an emitter: supply colour at the top, return colour at the bottom. */
+const water = (o: SymbolState) => (o.flowing ? 'url(#wat)' : '#7e8aa0');
 
 export const SYMBOLS: Record<DeviceKind, (o: SymbolState) => SVGTemplateResult> = {
   outdoor_split: (o) => outdoor(157, o, [158, 169], BRASS),
@@ -142,11 +147,11 @@ export const SYMBOLS: Record<DeviceKind, (o: SymbolState) => SVGTemplateResult> 
   pump: (o) => svg`${rect(10, 0, 10, 59, 3, BRASS)}${disc(15, 29.5, 15, 'url(#green)', '#0b3d28')}${disc(15, 29.5, 9.5, '#101826')}
     <g class=${spin(o.on)}>${disc(15, 29.5, 9, 'transparent')}${blades(15, 29.5, 8.5, o.on ? '#8dffcb' : '#8793a7')}</g>`,
   underfloor: (o) => svg`${rect(0, 2, 88, 58, 6, '#b08a63')}${steps(4).map((i) => line(`M0 ${15 + i * 14}H88M${20 + (i % 2) * 28} ${2 + i * 14}v13`, '#94714d', 1.2))}
-    ${rect(4, 6, 80, 48, 5, 'rgba(20,26,38,.72)')}${line(pipeCoil, o.on ? 'var(--hot)' : '#7e8aa0', 5.5)}${o.on ? line(pipeCoil, '#ffffffb0', 1.8, 'glow') : nothing}`,
-  radiator: (o) => svg`${o.on ? waves([22, 44, 66], 4) : nothing}${rect(3, 10, 82, 5, 2.5, '#8b96a8')}${rect(3, 51, 82, 5, 2.5, '#8b96a8')}
-    ${steps(7).map((i) => svg`${rect(5 + i * 11.3, 6, 9.6, 54, 4.5, o.on ? 'var(--hot)' : '#d5dbe5')}${rect(5 + i * 11.3, 6, 9.6, 54, 4.5, SHINE, { opacity: 0.6 })}`)}`,
-  fan_coil: (o) => svg`${o.on ? waves([24, 44, 64], 4) : nothing}${rect(0, 6, 88, 52, 7, CASE, { stroke: RIM })}${rect(8, 10, 72, 5, 2.5, '#59657a')}
-    ${fan(32, 37, 16, o.fanOn === true)}${steps(3).map((i) => rect(58, 28 + i * 8, 22, 3.5, 1.7, '#8b96a8'))}`,
+    ${rect(4, 6, 80, 48, 5, 'rgba(20,26,38,.72)')}${line(pipeCoil, water(o), 5)}${o.on ? line(pipeCoil, '#ffffffb0', 1.8, 'glow') : nothing}`,
+  radiator: (o) => svg`${o.on ? waves([22, 44, 66], 4) : nothing}${rect(0, 9, 86, 6, 2, '#8b96a8')}${rect(2, 47, 86, 6, 2, '#8b96a8')}
+    ${steps(7).map((i) => svg`${rect(5 + i * 11.3, 6, 9.6, 54, 4.5, o.flowing ? 'url(#wat)' : '#d5dbe5')}${rect(5 + i * 11.3, 6, 9.6, 54, 4.5, SHINE, { opacity: 0.6 })}`)}`,
+  fan_coil: (o) => svg`${o.on ? waves([24, 44, 64], 4) : nothing}${rect(0, 6, 88, 52, 7, CASE, { stroke: RIM })}${line('M0 12H74q6 0 6 6V44q0 6 6 6H88', '#39445a', 7.5)}${line('M0 12H74q6 0 6 6V44q0 6 6 6H88', water(o), 4.5)}
+    ${fan(32, 37, 16, o.fanOn === true)}${steps(3).map((i) => rect(56, 28 + i * 8, 15, 3.5, 1.7, '#8b96a8'))}`,
 };
 
 const stops = (list: [number, string, number?][]) => list.map(([at, color, opacity]) =>

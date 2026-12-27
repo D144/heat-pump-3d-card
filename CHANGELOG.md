@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0-beta.2
+
+**Beta: fixes to the new 2D view, from your feedback.**
+
+- **Rooms are properly connected.** Supply and return pipes now reach the underfloor coil, radiator or fan coil itself. Before, they stopped at the edge of the room's box.
+- **Water cools on its way through a room.** The water changes from orange to blue inside each underfloor coil, radiator and fan coil. When cooling, it goes from deep to light blue.
+- **No flow towards closed rooms.** The pipe past the last open room is now grey and still.
+
+Nothing to change in your configuration.
+
 ## 1.2.0-beta.1
 
 **Beta: please try the new 2D view and tell us what you see.**

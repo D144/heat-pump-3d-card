@@ -6,7 +6,7 @@ import { layoutColumns, layoutUpright } from '../src/schematic/layout-upright';
 import { layoutWide } from '../src/schematic/layout-wide';
 import { buildModel } from '../src/schematic/model';
 import type { Lang } from '../src/i18n';
-import { READINGS, liveModel, onTank, problems, sweep, zones } from './schematic-plants';
+import { READINGS, deadEnds, liveModel, onTank, problems, sweep, zones } from './schematic-plants';
 
 const model = (raw: object, lang: Lang = 'en') => buildModel(validateConfig(raw), undefined, lang);
 const wide = (raw: object) => layoutWide(model(raw), 'en');
@@ -74,6 +74,16 @@ describe('full drawing', () => {
     expect(shown(4, (i) => `Living room ${i + 1}`)).toEqual([1, 2, 3, 4].map((n) => [`Living room ${n}`]));
     expect(shown(4, (i) => `Υπνοδωμάτιο ${i + 1}`)).toEqual([1, 2, 3, 4].map((n) => [`Υπνοδωμάτιο ${n}`]));
     expect(shown(3, (i) => `Υπνοδωμάτιο παιδιών ${i + 1}`)).toEqual([1, 2, 3].map((n) => ['Υπνοδωμάτιο', `παιδιών ${n}`]));
+  });
+
+  it('water_stops_at_the_last_open_room', () => {
+    for (const plant of [{ template: 'buffered', mixing_valve: true }, { template: 'direct' }, { template: 'separated', separator: 'header' }]) {
+      for (const open of [[0], [3], [1, 2], [0, 5], [4, 6]]) {
+        const m = liveModel(validateConfig({ ...plant, zones: zones(7, 0), entities: { ...READINGS, secondary_pump_running: 'binary_sensor.on' } }), 'en');
+        for (const z of m.zones) { z.flowing = z.active = open.includes(z.index); m.on[`zone_${z.index}_flow`] = m.on[`zone_${z.index}_return`] = z.flowing; }
+        for (const layout of [layoutWide, layoutColumns, layoutUpright]) expect(deadEnds(layout(m, 'en'), m), `${plant.template} ${open} ${layout.name}`).toEqual([]);
+      }
+    }
   });
 
   it('readings_do_not_move_the_drawing', () => {

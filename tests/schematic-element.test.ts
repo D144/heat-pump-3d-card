@@ -131,6 +131,19 @@ describe('schematic element', () => {
     }
   });
 
+  it('water_cools_on_its_way_through_an_emitter', async () => {
+    const cfg = cfgOf({ zones: (['underfloor', 'radiator', 'fan_coil'] as const).map((type) => ({ name: type, type, circuit: 'mixed', control: 'binary_sensor.z', ...(type === 'fan_coil' ? { valve: 'binary_sensor.z' } : {}) })) });
+    for (const width of [360, 1300]) {
+      const { all } = await show(cfg, { 'binary_sensor.z': 'on' }, { width });
+      const { all: off } = await show(cfg, { 'binary_sensor.z': 'off' }, { width });
+      for (const i of [0, 1, 2]) {
+        const water = (q: typeof all) => q(`[data-device="zone_${i}"] [fill="url(#wat)"], [data-device="zone_${i}"] [stroke="url(#wat)"]`).length;
+        expect(water(all), `zone ${i} open`).toBeGreaterThan(0);
+        expect(water(off), `zone ${i} closed`).toBe(0);
+      }
+    }
+  });
+
   it('unmeasured_vessels_follow_the_flow', async () => {
     for (const [id, raw] of [['separator', { template: 'separated', separator: 'header' }], ['volumiser', { template: 'direct', inline_volumiser: true }]] as const) {
       const lit = (all: (s: string) => SVGElement[]) => all(`[data-device="${id}"] .water-on`).length;
