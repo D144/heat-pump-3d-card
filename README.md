@@ -2,9 +2,13 @@
 
 **English** | [Ελληνικά](./README.el.md)
 
-A Home Assistant dashboard card that shows a heating installation as an interactive 3D cutaway, animated from your sensors. It draws buffered, direct-to-emitter, heating-only and hydraulically separated plants, with a split or monobloc heat pump, a gas, oil, pellet or electric boiler, or a parallel hybrid. The scene includes the outdoor and indoor units, hot-water cylinder, buffer tank or low-loss header, valves, pumps, and zones with underfloor heating, radiators or fan coils. Engineer view shows the readings and rules behind the animation, and **Show 2D** opens a schematic of the same plant.
+A Home Assistant dashboard card that shows a heating installation as an interactive 3D cutaway, animated from your sensors. It draws buffered, direct-to-emitter, heating-only and hydraulically separated plants, with a split or monobloc heat pump, a gas, oil, pellet or electric boiler, or a parallel hybrid. The scene includes the outdoor and indoor units, hot-water cylinder, buffer tank or low-loss header, valves, pumps, and zones with underfloor heating, radiators or fan coils. Engineer view shows the readings and rules behind the animation, and **Show 2D** opens an animated drawing of the same plant.
 
 <img width="1790" height="738" alt="image" src="https://github.com/user-attachments/assets/2758efd1-7fce-412a-88de-f5c8be6b36b9" />
+
+**Show 2D** draws the same plant flat, with its main devices, pipes and rooms:
+
+<img width="1280" alt="The animated 2D view of a buffered heat pump plant" src="https://raw.githubusercontent.com/gekoul/heat-pump-3d-card/main/docs/images/2d-view.png" />
 
 
 ## Install through Home Assistant Marketplace or HACS
@@ -138,7 +142,7 @@ New cards open in **Simple status**. Map the operating mode or supply water temp
 
 In the editor choose **Display → Plant layout**, then **Heat pump → Direct to emitters**. The card draws it in 3D, for a split or a monobloc heat pump. All zones share the primary circuit. Map **Primary pump** if its status is available. The card can infer circulation from the compressor signal when a pump reading is absent.
 
-In **Tanks**, add an inline volumiser only if it is installed on the shared return. Enable the cylinder option for a hot-water branch fed by a diverter valve. When valve position or duty cannot identify the active branch, the card shows it as unknown. If the 3D renderer fails, the card falls back to a 2D schematic of the same plant.
+In **Tanks**, add an inline volumiser only if it is installed on the shared return. Enable the cylinder option for a hot-water branch fed by a diverter valve. When valve position or duty cannot identify the active branch, the card shows it as unknown. If the 3D renderer fails, the card falls back to the 2D drawing of the same plant.
 
 ```yaml
 type: custom:heat-pump-3d-card
@@ -160,7 +164,7 @@ zones:
 
 ## Hydraulically separated systems
 
-Choose **Plant layout → Hydraulically separated** to show separate source and distribution loops. With a heat-pump source (the default) the plant is drawn in 3D: the heat pump (split or monobloc) feeds the separator's source side, through the diverter and cylinder when hot water is enabled, and the distribution leaves its other side to the secondary pump, the optional mixing valve and the zone manifolds, as in the Buffered layout. Boiler and parallel hybrid sources are drawn in 3D as well (see below). **Show 2D** switches to the schematic. In **Tanks**, pick the separator that matches your actual connections and enable a diverter-fed cylinder if installed. Tank probes are optional on each buffer layout.
+Choose **Plant layout → Hydraulically separated** to show separate source and distribution loops. With a heat-pump source (the default) the plant is drawn in 3D: the heat pump (split or monobloc) feeds the separator's source side, through the diverter and cylinder when hot water is enabled, and the distribution leaves its other side to the secondary pump, the optional mixing valve and the zone manifolds, as in the Buffered layout. Boiler and parallel hybrid sources are drawn in 3D as well (see below). **Show 2D** switches to the 2D drawing. In **Tanks**, pick the separator that matches your actual connections and enable a diverter-fed cylinder if installed. Tank probes are optional on each buffer layout.
 
 | Tank setting | Connections shown |
 | --- | --- |
@@ -196,7 +200,7 @@ zones:
 
 ## Boiler and parallel hybrid
 
-Choose **Plant layout → Hydraulically separated**, then choose **Boiler** or **Parallel hybrid** under **Heat source**. Both are drawn in 3D, and **Show 2D** opens the separated schematic.
+Choose **Plant layout → Hydraulically separated**, then choose **Boiler** or **Parallel hybrid** under **Heat source**. Both are drawn in 3D, and **Show 2D** opens the same plant in 2D.
 
 - **Boiler:** a wall-hung boiler hangs where the heat pump's hydro unit would be (there is no outdoor unit, hydro unit or wall controller) and feeds the separator's source side. With hot water enabled, the boiler diverter on its flow sends the water to the cylinder or the separator, like the heat pump's diverter.
 - **Parallel hybrid:** the heat pump (split or monobloc) is drawn as on a heat-pump source and the boiler hangs on the back wall between the expansion vessel and the cylinder. The heat pump's heating branch and the boiler's flow join behind the separator and enter its source side together. The boiler's return leaves the return junction. Both heat sources can be active at once, and the optional hot-water cylinder stays on the heat-pump diverter branch.
@@ -243,7 +247,9 @@ For hybrid heat-pump COP, enable **COP meters cover the heat pump alone** under 
 
 ## Everyday and installer views
 
-Select **Show 2D** on a 3D card for a live schematic. Use **Show 3D** to return, or **Reset view** to reset the 3D camera after orbiting. The card switches to the live schematic if the 3D renderer fails. **Retry 3D** is available from the fallback. The 3D scene respects the browser's reduced-motion preference and uses static flow highlights in that mode.
+Select **Show 2D** on a 3D card for a drawing of the whole plant that moves with your sensors: water runs only through the active pipes, and fans, pumps and flames follow the equipment. Tap a device or a room to open its sensor's history. The drawing rearranges itself for tablets and phones and follows your light or dark theme. **Details as text** below it lists the active route, pumps and rooms. In **Engineer view** the readings and rules appear under the drawing.
+
+Use **Show 3D** to return, or **Reset view** to reset the 3D camera after orbiting. The card switches to the 2D drawing if the 3D renderer fails. **Retry 3D** is available from the fallback. The 3D scene respects the browser's reduced-motion preference and uses static flow highlights in that mode; the 2D drawing stands still and keeps the active pipes coloured.
 
 Open **Equipment details** to inspect mapped readings and open their native Home Assistant entity dialogs. Add a **Target supply temperature** sensor in the **Heat pump** tab to see the target alongside actual supply and return readings.
 

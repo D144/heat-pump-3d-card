@@ -11,6 +11,8 @@ export interface HomeAssistant {
   callWS?<T>(message: Record<string, unknown>): Promise<T>;
   entities?: Record<string, { device_id?: string | null; translation_key?: string | null; platform?: string | null }>;
   devices?: Record<string, { name?: string | null; name_by_user?: string | null; manufacturer?: string | null; model?: string | null }>;
+  /** The active theme's mode; missing on old Home Assistant versions. */
+  themes?: { darkMode?: boolean };
   config?: { unit_system?: { temperature?: string } };
   /** Home Assistant's UI language, e.g. 'en' or 'el'. */
   language?: string;
