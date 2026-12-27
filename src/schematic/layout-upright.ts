@@ -2,7 +2,7 @@
  * The drawing turned upright for narrow cards: supply down the left, return up the right, one row per device and zone.
  * Half-tablet cards get the same two halves side by side (plant left, zones right).
  */
-import { DEVICE, Sheet, portOf, roomFor, type DeviceKind, type Layout, type PlacedText, type Pt } from './geometry';
+import { DEVICE, Sheet, portOf, roomFor, wrapText, type DeviceKind, type Layout, type PlacedText, type Pt } from './geometry';
 import type { SchematicModel } from './model';
 import { plumbing, type Plumbing } from './plumbing';
 import { t, type Lang } from '../i18n';
@@ -14,7 +14,7 @@ const ROW = 82, GAP = 14, ZONE = 54, ZONE_GAP = 8;
 /** How far the supply and the return leave the plant below its last row (side by side: apart, so they can cross). */
 const EXIT = 16;
 
-type Line = { id: string; text: string; tone?: PlacedText['tone']; engineer?: true };
+type Line = { id: string; text: string; value?: string; tone?: PlacedText['tone']; engineer?: true };
 
 class Block {
   constructor(readonly s: Sheet, readonly m: SchematicModel, readonly pl: Plumbing, readonly lang: Lang, readonly w: number) {}
@@ -22,7 +22,10 @@ class Block {
   /** A framed device: its drawing(s) on the left, its name and values beside it. Returns the row's bottom. */
   row(id: string, y: number, icons: { id: string; kind: DeviceKind; role?: string }[], name: string, lines: Line[], role?: string): { mid: number; end: number } {
     const { s, w } = this;
-    const h = Math.max(ROW, 34 + lines.length * 18);
+    const icon0 = icons.length > 1 ? 56 + 4 + 28 + 4 : icons.length ? 62 + 4 : 0;
+    const tx = EDGE + 6 + icon0 + 4, max = w - EDGE - 6 - tx;
+    const names = wrapText(name, NAME, max);
+    const h = Math.max(ROW, 16 + (names.length + lines.length) * 18);
     s.frames.push({ id, x: EDGE, y, w: w - 2 * EDGE, h, ...(role ? { role } : {}) });
     let x = EDGE + 6;
     icons.forEach((icon, i) => {
@@ -31,10 +34,9 @@ class Block {
       s.device(icon.id, icon.kind, x + (i || icons.length > 1 ? 0 : (62 - d.w * scale) / 2), y + (h - d.h * scale) / 2, { scale, ...(icon.role ? { role: icon.role } : {}) });
       x += (i ? 28 : icons.length > 1 ? 56 : 62) + 4;
     });
-    const tx = x + 4, max = w - EDGE - 6 - tx;
-    const first = y + (h - 18 * (lines.length + 1)) / 2 + 14;
-    s.text(`${id}_label`, tx, first, name, { size: NAME, anchor: 'start', max });
-    lines.forEach((l, i) => s.text(l.id, tx, first + 18 * (i + 1), l.text, { size: SMALL, anchor: 'start', max, tone: l.tone ?? 'muted', ...(l.engineer ? { engineer: true } : {}) }));
+    const first = y + (h - 18 * (lines.length + names.length)) / 2 + 14;
+    names.forEach((n, i) => s.text(i ? `${id}_label_${i}` : `${id}_label`, tx, first + 18 * i, n, { size: NAME, anchor: 'start', max }));
+    lines.forEach((l, i) => s.text(l.id, tx, first + 18 * (i + names.length), l.text, { size: SMALL, anchor: 'start', max, value: l.value, tone: l.tone ?? 'muted', ...(l.engineer ? { engineer: true } : {}) }));
     return { mid: y + h / 2, end: y + h };
   }
 
@@ -44,14 +46,14 @@ class Block {
     const { parts } = m;
     const tr = (k: Parameters<typeof t>[1]) => t(lang, k);
     const a = RAIL, r = w - RAIL, left = EDGE, right = w - EDGE;
-    const readings: Line[] = m.boilerReadings.map((l) => ({ id: l.id, text: `${l.label} ${l.value}`, tone: l.tone === 'plain' ? 'muted' : l.tone }));
+    const readings: Line[] = m.boilerReadings.map((l) => ({ id: l.id, text: l.label, value: l.value, tone: l.tone === 'plain' ? 'muted' : l.tone }));
 
     const src = !parts.heatPump
       ? this.row('source', y, [{ id: 'boiler', kind: pl.boilerKind! }], tr('sch.boiler'), readings, 'boiler')
       : this.row('source', y, parts.monobloc
         ? [{ id: 'outdoor', kind: 'outdoor_monobloc', role: 'outdoor' }, { id: 'controller', kind: 'controller', role: 'hydro' }]
         : [{ id: 'outdoor', kind: 'outdoor_split', role: 'outdoor' }, { id: 'hydro', kind: 'hydro', role: 'hydro' }],
-      tr('sch.heatPump'), [{ id: 'outside', text: `${tr('chip.outside')} ${m.temps.outdoor}` }]);
+      tr('sch.heatPump'), [{ id: 'outside', text: tr('chip.outside'), value: m.temps.outdoor }]);
     const flow = `${tr('chip.flow')} ${m.temps.flow}`, ret = `${tr('chip.return')} ${m.temps.ret}`;
     const stacked = roomFor(tr('chip.flow'), SMALL) + roomFor(tr('chip.return'), SMALL) + 12 > w - 2 * RAIL - 24;
     s.text('flow', a + 12, src.end + 19, flow, { size: SMALL, tone: 'hot', anchor: 'start' });
@@ -152,7 +154,8 @@ class Block {
         s.pipe(`${g.id}_to_pump`, g.keys, 'flow', [...from, portOf(p, 'out')]);
         from = [portOf(p, 'in')];
       }
-      s.text(`${g.id}_label`, left, j + (g.valve ? 62 : g.pump ? 38 : 20), g.label, { size: SMALL, anchor: 'start', tone: 'muted', max: right - left });
+      if (g.value !== undefined) s.text(`${g.id}_value`, left, j + 51, g.value, { size: SMALL, anchor: 'start', tone: 'muted', max: right - left });
+      s.text(`${g.id}_label`, left, j + (g.valve ? 62 : g.value !== undefined ? 32 : g.pump ? 38 : 20), g.label, { size: SMALL, anchor: 'start', tone: 'muted', max: right - left });
       const top = j + (g.valve ? 90 : g.pump ? 60 : 34);
       g.zones.forEach((z, k) => {
         const zy = top + k * (ZONE + ZONE_GAP), c = zy + ZONE / 2;

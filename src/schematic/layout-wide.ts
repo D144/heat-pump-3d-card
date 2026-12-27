@@ -39,7 +39,6 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
   if (boilerOnly) {
     const kind = pl.boilerKind!;
     const floor = kind !== 'boiler_wall';
-    const lines = readings.map((r) => `${r.label} ${r.value}`);
     const area = Math.max(DEVICE[kind].w + 20, ...readings.map((r) => roomFor(r.label, SMALL)), textWidth(t(lang, 'sch.boiler'), NAME)) + 12;
     const cx = 10 + area / 2;
     const d = s.device('boiler', kind, Math.round(cx - DEVICE[kind].w / 2), (floor ? 235 : 195) + dy, { role: 'boiler' });
@@ -57,7 +56,7 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
     }
     const top = floor ? 470 + dy : f[1] + 72;
     s.text('boiler_label', cx, top, t(lang, 'sch.boiler'), { size: NAME });
-    lines.forEach((l, i) => s.text(readings[i].id, cx, top + 21 + i * 19, l, { tone: 'muted', max: area - 8 }));
+    readings.forEach((r, i) => s.text(r.id, cx, top + 21 + i * 19, r.label, { value: r.value, tone: 'muted', max: area - 8 }));
   } else {
     const d = s.device('outdoor', parts.monobloc ? 'outdoor_monobloc' : 'outdoor_split', 28, 195 + dy, { role: 'outdoor' });
     s.text('outside', 108, 180 + dy, `${t(lang, 'chip.outside')} ${m.temps.outdoor}`, { tone: 'muted' });
@@ -141,10 +140,9 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
     const cx = d.box.x + d.box.w / 2;
     if (floor) s.text('boiler_label', cx - 4, 470 + dy, t(lang, 'sch.boiler'), { size: NAME });
     else s.text('boiler_label', cx - 4, 182 + dy, t(lang, 'sch.boiler'), { size: NAME });
-    const lines = readings.map((l) => `${l.label} ${l.value}`);
     const half = Math.max(0, ...readings.map((r) => roomFor(r.label, SMALL))) / 2;
     const left = Math.max(cx, returnX + 24 + roomFor(t(lang, 'chip.return'), SMALL) + half);
-    lines.forEach((l, i) => s.text(readings[i].id, left, B + 28 + i * 20, l, { tone: readings[i].tone === 'plain' ? 'muted' : readings[i].tone, max: 2 * half }));
+    readings.forEach((r, i) => s.text(r.id, left, B + 28 + i * 20, r.label, { value: r.value, tone: r.tone === 'plain' ? 'muted' : r.tone, max: 2 * half }));
     x = Math.max(up, down, d.box.x + d.box.w) + 26;
   }
 
@@ -244,8 +242,9 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
       s.pipe(`${g.id}_to_pump`, g.keys, 'flow', [from, portOf(p, 'in')]);
       from = portOf(p, 'out');
     }
-    s.text(`${g.id}_label`, zx, top.yf - 14, g.label, { tone: 'muted', anchor: 'start', max: Math.max(right, zx + roomFor(`${t(lang, 'sch.unmixedCircuit')} ·`, SMALL)) - zx });
-    right = Math.max(right, zx + (g.id === 'direct' && m.directFlow !== null ? roomFor(`${t(lang, 'sch.unmixedCircuit')} ·`, SMALL) : textWidth(g.label, SMALL)));
+    const room = g.value === undefined ? textWidth(g.label, SMALL) : roomFor(`${g.label} ·`, SMALL);
+    s.text(`${g.id}_label`, zx, top.yf - 14, g.value === undefined ? g.label : `${g.label} ·`, { tone: 'muted', anchor: 'start', value: g.value, max: room });
+    right = Math.max(right, zx + room);
     rows[i].forEach((row, k) => {
       const lastX = zx + cw * (row.zones.length - 0.5);
       if (k) {

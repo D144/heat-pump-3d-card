@@ -40,7 +40,7 @@ describe('schematic element', () => {
   it('only_running_pipes_are_dashed', async () => {
     const cfg = cfgOf();
     const { all } = await show(cfg);
-    const on = all('.dash').map((d) => d.dataset.pipe);
+    const on = all('.dash').flatMap((d) => d.dataset.pipe!.split(' '));
     expect(on).toContain('supply');
     expect(on).toContain('mixed_supply_0');
     expect(on).not.toContain('to_dhw');
@@ -113,6 +113,20 @@ describe('schematic element', () => {
     const { all, el } = await show(cfgOf({ zones: [{ name, type: 'radiator', circuit: 'mixed' }] }));
     expect(all('title').map((t) => t.textContent)).toContain(name);
     expect(el.shadowRoot!.querySelector('b')).toBeNull();
+  });
+
+  it('moving_water_is_a_handful_of_animations', async () => {
+    // each animated line costs a slow tablet several milliseconds a frame
+    const { all } = await show(cfgOf());
+    expect(all('.pipe.on').length).toBeGreaterThan(8);
+    expect(all('.dash').length).toBeLessThanOrEqual(4);
+  });
+
+  it('hot_water_stays_warm_while_cooling', async () => {
+    const { all } = await show(cfgOf(), { 'sensor.duty': 'Cooling' });
+    const at = (value: string) => all('text').filter((t) => t.textContent!.includes(value) && !t.classList.contains('lcd')).map((t) => t.classList.contains('water'));
+    expect(at('34.1')).toEqual([true]);                // flow water: the cooling colour
+    expect(at('46.2')).toEqual([false, true]);         // cylinder, then buffer
   });
 
   it('cooling_uses_the_3d_colours', async () => {

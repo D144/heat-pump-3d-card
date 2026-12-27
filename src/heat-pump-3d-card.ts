@@ -658,10 +658,10 @@ export class HeatPump3dCard extends LitElement {
   }
 
   /** The headline numbers, the plain sentence and the engineer panel, over the 3D stage and the 2D drawing. */
-  private _hud(light = false) {
+  private _hud(light = false, only?: 'head' | 'engineer') {
     const c = this._config, s = this._state, l = this.language;
     return html`<${hudTag} .state=${s} .status=${c ? plainStatus(s, c, l) : undefined} .parts=${c ? plantParts(c) : undefined}
-      .boilerRows=${c && s ? boilerRows(c, s, l) : undefined} ?engineer=${this._engineer} ?light=${light} .lang=${l}></${hudTag}>`;
+      .boilerRows=${c && s ? boilerRows(c, s, l) : undefined} ?engineer=${this._engineer} ?light=${light} .only=${only} .lang=${l}></${hudTag}>`;
   }
 
   private _engineerButton() {
@@ -682,7 +682,7 @@ export class HeatPump3dCard extends LitElement {
     const back = this._error ? 'btn.retry3d' : 'btn.show3d';
     return html`<ha-card lang=${l}>
       <div class="stage2d ${light ? 'light' : ''}">
-        ${this._hud(light)}
+        ${this._hud(light, 'head')}
         <div class="view-actions">
           <button type="button" class="view-button" title=${this._t(back)} aria-label=${this._t(back)} @click=${() => this._setSchematic(false)}>
             ${this._t(this._error ? 'btn.retry3d' : 'btn.show3d.short')}</button>
@@ -694,6 +694,7 @@ export class HeatPump3dCard extends LitElement {
           ${this._setupHint()}
           <${schematicTag} .config=${cfg} .state=${this._state} .lang=${l} .label=${this._t(PLANT_TEXT[cfg.template].aria)}
             ?engineer=${this._engineer} ?light=${light} @schematic-pick=${(e: CustomEvent<{ role: string }>) => this._onPick(e.detail.role)}></${schematicTag}>
+          ${this._engineer ? this._hud(light, 'engineer') : nothing}
         </div>
       </div>
       ${this._attentionBanner()}

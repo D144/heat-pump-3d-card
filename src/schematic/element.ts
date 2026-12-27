@@ -100,8 +100,11 @@ export class HeatPumpSchematic extends LitElement {
     // grey before coloured, so that a running pipe is never cut at a junction
     const body = (list: typeof all) => [...list].sort((a, b) => +a.on - +b.on).map(({ p, d, on }) =>
       svg`<path class="pipe ${p.kind} ${on ? 'on' : ''}" data-pipe=${p.id} d=${d}/><path class="light" d=${d}/>`);
-    const dashes = (list: typeof all) => list.filter((x) => x.on).map(({ p, d }) =>
-      svg`<path class="dash ${p.reverseUnless && !p.reverseUnless.some((k) => m.on[k]) ? 'back' : ''}" data-pipe=${p.id} d=${d}/>`);
+    // all water moving one way is one line: every animated element costs a slow tablet time on each frame
+    const dashes = (list: typeof all) => [false, true].map((back) => {
+      const moving = list.filter(({ p, on }) => on && back === !!(p.reverseUnless && !p.reverseUnless.some((k) => m.on[k])));
+      return moving.length ? svg`<path class="dash ${back ? 'back' : ''}" data-pipe=${moving.map((x) => x.p.id).join(' ')} d=${moving.map((x) => x.d).join('')}/>` : nothing;
+    });
     const flat = all.filter((x) => !x.p.hops.length), over = all.filter((x) => x.p.hops.length);
     return svg`${all.map(({ d }) => svg`<path class="edge" d=${d}/>`)}${body(flat)}${dashes(flat)}
       ${over.flatMap(({ p }) => p.hops.map((h) => svg`<path class="edge butt" d=${`M${h[0] - BRIDGE} ${h[1]}${bridge(h, 1)}`}/>`))}${body(over)}${dashes(over)}`;
@@ -126,9 +129,11 @@ export class HeatPumpSchematic extends LitElement {
   private _text(x: PlacedText, m: SchematicModel) {
     if (x.engineer && !this.engineer) return nothing;
     const active = x.zone !== undefined && x.id.endsWith('_value') && m.zones.some((z) => z.index === x.zone && z.active);
+    // follows the water in the pipes: blue while cooling. The cylinder and the boiler stay warm.
+    const water = !/^(dhw|boiler)_/.test(x.id);
     const b = textBox(x);
     return svg`${x.pill ? svg`<rect class="pill" x=${x.x - Math.max(34, b.w / 2 + 5)} y=${b.y - 6} width=${Math.max(68, b.w + 10)} height="27" rx="8"/>` : nothing}
-      <text class="${active ? 'hot' : x.tone} ${x.pill ? 'inpill' : ''}" x=${x.x} y=${x.y} font-size=${x.size} text-anchor=${x.anchor}>${x.text}${x.full
+      <text class="${active ? 'hot' : x.tone} ${x.pill ? 'inpill' : ''} ${water ? 'water' : ''}" x=${x.x} y=${x.y} font-size=${x.size} text-anchor=${x.anchor}>${x.text}${x.full
         ? svg`<title>${x.full}</title>` : nothing}</text>`;
   }
 
@@ -165,8 +170,9 @@ export class HeatPumpSchematic extends LitElement {
     :host([light]) { --out: #dcebe2; --box: #fff; --line: #c6cedb; --tx: #1b2230; --mut: #505c72; --idle: #b4bdcb; --edge: #8a94a6;
       --hot: #e8622a; --cold: #2b80d8; --hot-tx: #b8420f; --cold-tx: #1c65b3; --ref: #b0609a; }
     /* the 3D view's cooling colours */
-    .cooling { --hot: #3a9dff; --cold: #9fe0ff; --hot-tx: #6fb4ff; --cold-tx: #9fe0ff; }
-    :host([light]) .cooling { --hot-tx: #1c65b3; --cold-tx: #1f6f8f; }
+    .cooling { --hot: #3a9dff; --cold: #9fe0ff; }
+    .cooling .water { --hot-tx: #6fb4ff; --cold-tx: #9fe0ff; }
+    :host([light]) .cooling .water { --hot-tx: #1c65b3; --cold-tx: #1f6f8f; }
     svg { display: block; width: 100%; height: auto; margin: 0 auto; }
     text { font-family: inherit; fill: var(--tx); }
     text.muted { fill: var(--mut); }
@@ -175,7 +181,7 @@ export class HeatPumpSchematic extends LitElement {
     text.inpill { font-weight: 600; }
     text.inpill.hot { fill: #ffb081; }
     text.inpill.cold { fill: #9bd0ff; }
-    .cooling text.inpill { fill: #bfe2ff; }
+    .cooling text.inpill.water { fill: #bfe2ff; }
     .lcd { fill: #8ff0b8; font-size: 20px; font-weight: 600; }
     .pill { fill: rgba(8, 12, 20, .78); }
     .outside { fill: var(--out); }

@@ -71,6 +71,22 @@ export function fitText(text: string, size: number, max: number): string {
   return chars.join('').trimEnd() + '…';
 }
 
+/** "Label value", where the label gives way before the value does. */
+export function fitReading(label: string, value: string, size: number, max: number): string {
+  const whole = `${label} ${value}`;
+  const room = max - textWidth(` ${value}`, size);
+  return textWidth(whole, size) <= max || room < size * 2 ? fitText(whole, size, max) : `${fitText(label, size, room)} ${value}`;
+}
+
+/** A name over at most two lines. */
+export function wrapText(text: string, size: number, max: number): string[] {
+  const words = text.split(' ');
+  if (words.length < 2 || textWidth(text, size) <= max) return [text];
+  let n = 1;
+  while (n < words.length - 1 && textWidth(words.slice(0, n + 1).join(' '), size) <= max) n++;
+  return [words.slice(0, n).join(' '), words.slice(n).join(' ')];
+}
+
 export function textBox(t: PlacedText): Box {
   const w = textWidth(t.text, t.size);
   return { x: t.anchor === 'start' ? t.x : t.anchor === 'end' ? t.x - w : t.x - w / 2, y: t.y - t.size * 0.78, w, h: t.size };
@@ -108,11 +124,13 @@ export class Sheet {
     if (clean.length > 1) this.pipes.push({ id, keys, kind, pts: clean, hops: [], ...(reverseUnless ? { reverseUnless } : {}) });
   }
 
-  text(id: string, x: number, y: number, text: string, o: Partial<Omit<PlacedText, 'id' | 'x' | 'y' | 'text'>> & { max?: number } = {}): void {
-    const { max, ...rest } = o;
+  /** With `value`, the text is "text value" and only the label part is cut. */
+  text(id: string, x: number, y: number, text: string, o: Partial<Omit<PlacedText, 'id' | 'x' | 'y' | 'text'>> & { max?: number; value?: string } = {}): void {
+    const { max, value, ...rest } = o;
     const size = o.size ?? 16;
-    const cut = max === undefined ? text : fitText(text, size, max);
-    this.texts.push({ id, x, y, anchor: 'middle', tone: 'plain', ...rest, size, text: cut, ...(cut !== text ? { full: text } : {}) });
+    const whole = value === undefined ? text : `${text} ${value}`;
+    const cut = max === undefined ? whole : value === undefined ? fitText(text, size, max) : fitReading(text, value, size, max);
+    this.texts.push({ id, x, y, anchor: 'middle', tone: 'plain', ...rest, size, text: cut, ...(cut !== whole ? { full: whole } : {}) });
   }
 
   /**

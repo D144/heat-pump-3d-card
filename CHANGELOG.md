@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+A new 2D view that shows your whole installation, moving.
+
+- **The whole plant in 2D.** **Show 2D** now draws every main part of your plant: outdoor and indoor unit or boiler, hot water, buffer or header, valves, pumps, and every room with its radiators, underfloor heating or fan coils. It replaces the old boxes with text.
+- **It moves with your sensors.** Water runs only through the pipes that are active, warm in orange and cool in blue. Fans, pumps and flames turn on with the equipment. With no data the drawing stays grey and still.
+- **Made for every screen.** The drawing rearranges itself for tablets and phones, and follows your light or dark theme.
+- **Tap for history.** Tap a device or a room to open its sensor's history, as in 3D.
+- **Details as text.** The readings are also listed as text under the drawing.
+- **Correct titles.** Plants with a buffer and heating-only plants are now named correctly in the 2D view.
+
+If your device cannot show 3D, the card opens this drawing by itself. Nothing to change in your configuration.
+
 ## 1.1.0
 
 Move the 3D picture and keep the view you like.

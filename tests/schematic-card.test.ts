@@ -51,6 +51,19 @@ describe('2D view in the card', () => {
     expect(createEngine).toHaveBeenCalledTimes(2);
   });
 
+  it('engineer_panel_stands_below_the_drawing', async () => {
+    const { root, press } = await open();
+    await press('Show 2D');
+    expect(root.querySelectorAll('.stage2d ' + HUD_TAG)).toHaveLength(1);
+    await press('Engineer view');
+    const [head, panel] = [...root.querySelectorAll('.stage2d ' + HUD_TAG)].map((h) => h.shadowRoot!);
+    expect(head.querySelector('.eng')).toBeNull();
+    expect(head.querySelector('.top')).not.toBeNull();
+    expect(panel.querySelector('.eng')).not.toBeNull();
+    expect(panel.querySelector('.top, .say, .pill')).toBeNull();
+    expect(root.querySelector(`${SCHEMATIC_TAG} ~ ${HUD_TAG}`)).not.toBeNull();
+  });
+
   it('failed_3d_shows_the_same_drawing', async () => {
     createEngine.mockRejectedValue(new Error('no WebGL'));
     const { root, buttons, drawing } = await open();

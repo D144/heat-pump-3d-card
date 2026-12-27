@@ -18,7 +18,8 @@ const REASON_LABEL: Record<string, TKey> = {
 /** Overlay: three headline numbers, the mode pill and (optionally) the engineer panel. */
 export class Hp3dHud extends LitElement {
   static properties = { state: { attribute: false }, status: { attribute: false }, engineer: { type: Boolean }, parts: { attribute: false },
-    boilerRows: { attribute: false }, lang: { type: String, reflect: true }, light: { type: Boolean, reflect: true } };
+    boilerRows: { attribute: false }, lang: { type: String, reflect: true }, light: { type: Boolean, reflect: true },
+    only: { type: String, reflect: true } };
   state?: PlantState;
   /** The plain one-line sentence (plainStatus); a shorter variant shows on narrow cards. */
   status?: PlainStatus;
@@ -29,11 +30,15 @@ export class Hp3dHud extends LitElement {
   engineer = false;
   /** On the 2D view's light background. */
   light = false;
+  /** The 2D view shows the headline over the drawing and the engineer panel below it; unset shows both together. */
+  only?: 'head' | 'engineer';
   lang: Lang = 'en';
 
   static styles = css`
     :host { position: absolute; inset: 0; z-index: 1; pointer-events: none; color: #e9eef8;
       font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, system-ui, sans-serif)); }
+    :host([only='engineer']) { position: static; display: block; }
+    :host([only='engineer']) .eng { position: static; box-sizing: border-box; width: auto; max-height: none; margin-top: 12px; }
     :host([light]) { color: #1b2230; --hint: #56627a; --hint-strong: #1b2230; }
     :host([light]) :is(.l, .n small, .say) { color: #3c475c; text-shadow: none; }
     :host([light]) .heat .n { color: #b8420f; }
@@ -113,7 +118,8 @@ export class Hp3dHud extends LitElement {
     const b = show.boiler;
     const temp = (v: number | null | undefined) => v == null ? '—' : html`${formatNumber(v, 1, l)}<small>°C</small>`;
     const running = s.boiler?.running;
-    return html`
+    const head = this.only !== 'engineer';
+    return html`${head ? html`
       ${b && (b.supply || b.ret || b.running) ? html`<div class="top">
         ${b.supply ? html`<div class="heat"><div class="n">${temp(s.boiler?.supply)}</div><div class="l">${tr('kpi.boilerSupply')}</div></div>` : nothing}
         ${b.ret ? html`<div><div class="n">${temp(s.boiler?.ret)}</div><div class="l">${tr('kpi.boilerReturn')}</div></div>` : nothing}
@@ -127,8 +133,8 @@ export class Hp3dHud extends LitElement {
       ${this.status ? html`<p class="say ${this.status.tone === 'active' && s.mode !== 'cooling' ? '' : s.mode} tone-${this.status.tone} ${b || show.heat || show.cop || show.power ? 'below' : ''}">
         <i></i><span class="long">${this.status.text}</span><span class="short">${this.status.short}</span>${s.mode === 'defrost'
           ? this._hint('defrost', 'up') : nothing}</p>` : nothing}
-      <div class="pill ${s.mode} ${this.status ? 'said' : ''}"><i></i>${modeLabel(s.mode, l)}${s.mode === 'defrost' ? this._hint('defrost', 'end') : nothing}</div>
-      ${this.engineer ? html`<div class="eng">
+      <div class="pill ${s.mode} ${this.status ? 'said' : ''}"><i></i>${modeLabel(s.mode, l)}${s.mode === 'defrost' ? this._hint('defrost', 'end') : nothing}</div>` : nothing}
+      ${this.engineer && this.only !== 'head' ? html`<div class="eng">
         <div class="sec">${tr('eng.energy')}</div>
         <div class="row"><b>${tr('kpi.electricityIn')}</b><span>${formatPower(s.kpi.powerKw, l)} · ${s.reasons.power ?? ''}</span></div>
         <div class="row"><b>${tr('eng.heatOut')}</b><span>${s.kpi.heatKw === null ? '—' : `${formatNumber(s.kpi.heatKw, 2, l)} kW`} · ${s.reasons.heat ?? tr('eng.noSource')}</span></div>

@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { validateConfig } from '../src/config';
 import { chooseArrangement } from '../src/schematic/choose';
 import type { Layout } from '../src/schematic/geometry';
+import { layoutWide } from '../src/schematic/layout-wide';
 import { layoutColumns, layoutUpright } from '../src/schematic/layout-upright';
-import { liveModel, onTank, sweep, zones } from './schematic-plants';
+import { READINGS, liveModel, onTank, sweep, zones } from './schematic-plants';
 
 const model = (raw: object) => liveModel(validateConfig(raw), 'en');
 
@@ -24,6 +25,27 @@ describe('phone and half-tablet drawings', () => {
     const ys = l.frames.filter((f) => f.id.startsWith('zone_')).map((f) => f.y);
     expect(new Set(ys).size).toBe(8);
     expect(l.width).toBe(360);
+  });
+
+  it('a_label_gives_way_before_its_value', () => {
+    for (const lang of ['en', 'el'] as const) for (const raw of [{ template: 'buffered', zones: zones(2, 2) }, ...['gas', 'oil', 'pellet'].flatMap((fuel) =>
+      ['boiler', 'hybrid'].map((source) => ({ template: 'separated', source, boiler: { fuel }, zones: zones(1, 1) })))]) {
+      const m = liveModel(validateConfig({ ...raw, entities: READINGS, circuits: { direct: { pump: 'binary_sensor.on', flow_temp: 'sensor.t' } } }), lang);
+      const values = [m.temps.flow, m.temps.ret, ...(m.parts.heatPump ? [m.temps.outdoor] : []), m.directFlow!,
+        ...m.boilerReadings.filter((r) => r.id !== 'boiler_status').map((r) => r.value)];
+      for (const l of [layoutUpright(m, lang, 336), layoutUpright(m, lang, 300), layoutColumns(m, lang), layoutWide(m, lang)]) {
+        const texts = l.texts.filter((t) => !t.id.startsWith('zone_'));
+        for (const v of values) expect(texts.some((t) => t.text.endsWith(v)), `${lang} ${l.width} ${v}: ${texts.map((t) => t.text).join(' | ')}`).toBe(true);
+        const label = texts.filter((t) => t.text.endsWith(m.temps.outdoor));
+        if (m.parts.heatPump) expect(label.length).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it('long_device_names_wrap', () => {
+    const l = layoutUpright(liveModel(validateConfig({ template: 'direct', inline_volumiser: true, zones: zones(0, 2) }), 'el'), 'el', 336);
+    expect(l.texts.filter((t) => t.id.startsWith('source_label')).map((t) => t.text)).toEqual(['Αντλία', 'θερμότητας']);
+    expect(l.texts.filter((t) => t.id.startsWith('volumiser_label')).map((t) => t.text).join(' ')).toBe('Δοχείο όγκου στη γραμμή');
   });
 
   it('picks_by_readability', () => {
