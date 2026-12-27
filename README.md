@@ -6,7 +6,7 @@ A Home Assistant dashboard card that shows a heating installation as an interact
 
 <img width="1790" height="738" alt="image" src="https://github.com/user-attachments/assets/2758efd1-7fce-412a-88de-f5c8be6b36b9" />
 
-**Show 2D** draws the same plant flat, with every device, pipe and room:
+**Show 2D** draws the same plant flat, with its main devices, pipes and rooms:
 
 <img width="1280" alt="The animated 2D view of a buffered heat pump plant" src="https://raw.githubusercontent.com/gekoul/heat-pump-3d-card/main/docs/images/2d-view.png" />
 
@@ -247,7 +247,7 @@ For hybrid heat-pump COP, enable **COP meters cover the heat pump alone** under 
 
 ## Everyday and installer views
 
-Select **Show 2D** on a 3D card for a drawing of the whole plant that moves with your sensors: water runs only through the active pipes, and fans, pumps and flames follow the equipment. Tap a device or a room to open its sensor's history. The drawing rearranges itself for tablets and phones and follows your light or dark theme. **Details as text** below it lists the same readings. In **Engineer view** the readings and rules appear under the drawing.
+Select **Show 2D** on a 3D card for a drawing of the whole plant that moves with your sensors: water runs only through the active pipes, and fans, pumps and flames follow the equipment. Tap a device or a room to open its sensor's history. The drawing rearranges itself for tablets and phones and follows your light or dark theme. **Details as text** below it lists the active route, pumps and rooms. In **Engineer view** the readings and rules appear under the drawing.
 
 Use **Show 3D** to return, or **Reset view** to reset the 3D camera after orbiting. The card switches to the 2D drawing if the 3D renderer fails. **Retry 3D** is available from the fallback. The 3D scene respects the browser's reduced-motion preference and uses static flow highlights in that mode; the 2D drawing stands still and keeps the active pipes coloured.
 

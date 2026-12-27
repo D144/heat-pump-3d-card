@@ -115,6 +115,36 @@ describe('schematic element', () => {
     expect(el.shadowRoot!.querySelector('b')).toBeNull();
   });
 
+  it('tank_water_shows_the_measured_temperature', async () => {
+    const tank = async (over: Record<string, string> | null, id: string, raw: object = {}) => {
+      const { one } = await show(cfgOf(raw), over);
+      const stops = [...one(`[data-device="${id}"]`).querySelectorAll('[id^="water-"] stop')].map((s) => s.getAttribute('stop-color'));
+      return stops;
+    };
+    const GREY = '#545c66', BLUE = '#2e7aff', HOT = '#ff4a17';
+    for (const id of ['cylinder', 'separator']) {
+      expect(await tank(null, id)).toEqual([GREY, GREY]);
+      expect(await tank({ 'sensor.top': 'unavailable', 'sensor.bottom': 'unavailable' }, id)).toEqual([GREY, GREY]);
+      expect(await tank({ 'sensor.top': '13', 'sensor.bottom': '11', 'sensor.duty': 'Cooling' }, id)).toEqual([BLUE, BLUE]);
+      expect(await tank({ 'sensor.top': '55', 'sensor.bottom': '15' }, id)).toEqual([HOT, BLUE]);
+      expect(await tank({ 'sensor.top': '55', 'sensor.bottom': 'unavailable' }, id)).toEqual([HOT, HOT]);
+    }
+  });
+
+  it('unmeasured_vessels_follow_the_flow', async () => {
+    for (const [id, raw] of [['separator', { template: 'separated', separator: 'header' }], ['volumiser', { template: 'direct', inline_volumiser: true }]] as const) {
+      const lit = (all: (s: string) => SVGElement[]) => all(`[data-device="${id}"] .water-on`).length;
+      expect(lit((await show(cfgOf(raw), null)).all), id).toBe(0);
+      expect(lit((await show(cfgOf(raw))).all), id).toBe(1);
+    }
+  });
+
+  it('route_says_cooling_while_cooling', async () => {
+    const { text } = await show(cfgOf(), { 'sensor.duty': 'Cooling' });
+    expect(text()).not.toContain('Space heating');
+    expect(text()).toContain('Cooling');
+  });
+
   it('moving_water_is_a_handful_of_animations', async () => {
     // each animated line costs a slow tablet several milliseconds a frame
     const { all } = await show(cfgOf());

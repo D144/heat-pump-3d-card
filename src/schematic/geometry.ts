@@ -125,12 +125,12 @@ export class Sheet {
   }
 
   /** With `value`, the text is "text value" and only the label part is cut. */
-  text(id: string, x: number, y: number, text: string, o: Partial<Omit<PlacedText, 'id' | 'x' | 'y' | 'text'>> & { max?: number; value?: string } = {}): void {
-    const { max, value, ...rest } = o;
+  text(id: string, x: number, y: number, text: string, o: Partial<Omit<PlacedText, 'id' | 'x' | 'y' | 'text'>> & { max?: number; value?: string; whole?: string } = {}): void {
+    const { max, value, whole: name, ...rest } = o;
     const size = o.size ?? 16;
     const whole = value === undefined ? text : `${text} ${value}`;
     const cut = max === undefined ? whole : value === undefined ? fitText(text, size, max) : fitReading(text, value, size, max);
-    this.texts.push({ id, x, y, anchor: 'middle', tone: 'plain', ...rest, size, text: cut, ...(cut !== whole ? { full: whole } : {}) });
+    this.texts.push({ id, x, y, anchor: 'middle', tone: 'plain', ...rest, size, text: cut, ...(cut !== whole ? { full: name ?? whole } : {}) });
   }
 
   /**

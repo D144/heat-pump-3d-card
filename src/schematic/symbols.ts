@@ -1,6 +1,7 @@
 /** The equipment drawings of the 2D schematic, each in its natural size (see DEVICE in geometry.ts). */
 import { nothing, svg, type SVGTemplateResult } from 'lit';
 import type { BoilerFuel, Separator } from '../config';
+import { NO_DATA, tempRgb } from '../scene/temp-color';
 import type { DeviceKind } from './geometry';
 
 export interface SymbolState {
@@ -16,6 +17,8 @@ export interface SymbolState {
   diverter?: 'dhw' | 'heating' | null;
   pelletLevel?: number | null;
   separator?: Separator | null;
+  /** A tank's measured temperatures, top and bottom (°C). */
+  water?: [number | null, number | null];
 }
 
 type Part = SVGTemplateResult | typeof nothing;
@@ -49,11 +52,22 @@ const outdoor = (w: number, o: SymbolState, ports: [number, number], pipe: strin
   ${steps(6).map((i) => rect(108, 20 + i * 7, 21, 3.5, 1.7, '#6d788b'))}${disc(118, 82, 4, o.on ? '#37e08d' : RIM)}
   ${ports.map((y) => rect(134, y - 4, w - 134, 8, 3, pipe))}`;
 
-const vessel = (w: number, h: number, wx: number, wy: number, ww: number, wh: number) => svg`
+const hex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+/** The 3D tanks' rule: grey without a reading, and one colour when only the top is measured. */
+const waterColors = ([top, bottom]: [number | null, number | null]) => {
+  const upper = hex(top === null ? NO_DATA : tempRgb(top));
+  return [upper, bottom === null ? upper : hex(tempRgb(bottom))];
+};
+/** Water nobody measures: the pipes' colours while it moves. */
+const passing = (on: boolean, x: number, y: number, w: number, h: number, r: number, cls: string) =>
+  rect(x, y, w, h, r, on ? 'url(#wat)' : hex(NO_DATA), { cls: on ? cls : undefined });
+
+const vessel = (id: string, water: SymbolState['water'], w: number, h: number, wx: number, wy: number, ww: number, wh: number) => svg`
+  <linearGradient id=${`water-${id}`} x1="0" y1="0" x2="0" y2="1">${waterColors(water ?? [null, null]).map((c, i) => svg`<stop offset=${i} stop-color=${c}/>`)}</linearGradient>
   ${shadow(w / 2 - 3, h - 3, w * 0.46)}${rect(8, h - 18, w - 22, 14, 5, '#343d4e')}
   ${shape(`M6 30Q6 4 ${w / 2 - 3} 4Q${w - 12} 4 ${w - 12} 30V${h - 14}H6z`, 'url(#cyl)', '#6b768a')}
   ${line(`M6 32H${w - 12}M6 ${h - 28}H${w - 12}`, '#8b96a8', 2)}${rect(wx - 4, wy - 4, ww + 8, wh + 8, 18, '#39445a')}
-  ${rect(wx, wy, ww, wh, 15, 'url(#wat)')}${rect(wx, wy, ww, wh, 15, SHINE)}`;
+  ${rect(wx, wy, ww, wh, 15, `url(#water-${id})`)}${rect(wx, wy, ww, wh, 15, SHINE)}`;
 
 const flame = (x: number, y: number, size: number, blue = false) => svg`<g transform=${`translate(${x} ${y}) scale(${size})`}><g class="flame">
   <path d="M0 0c-15 0-15-16-5-28c1 7 5 7 5-6c10 10 15 34 0 34z" fill=${blue ? '#3f8dff' : '#ff8a2a'}/>
@@ -104,7 +118,7 @@ export const SYMBOLS: Record<DeviceKind, (o: SymbolState) => SVGTemplateResult> 
   boiler_pellet: (o) => svg`${shadow(84, 205, 82)}${hopper(o.pelletLevel)}<g transform="translate(76 0)">${floorBoiler(o)}</g>`,
   cylinder: (o) => {
     const coil = steps(6).map((i) => `M36 ${108 + i * 14}q22 12 45 0`).join('');
-    return svg`${rect(100, 102, 26, 9, 3, BRASS)}${rect(100, 179, 26, 9, 3, BRASS)}${vessel(126, 230, 28, 38, 62, 170)}
+    return svg`${rect(100, 102, 26, 9, 3, BRASS)}${rect(100, 179, 26, 9, 3, BRASS)}${vessel('dhw', o.water, 126, 230, 28, 38, 62, 170)}
       ${line(coil, '#7a4a1e', 7)}${line(coil, o.on ? '#ffc48a' : '#b98a5c', 4.5, o.on ? 'glow' : undefined)}`;
   },
   buffer: (o) => {
@@ -112,13 +126,13 @@ export const SYMBOLS: Record<DeviceKind, (o: SymbolState) => SVGTemplateResult> 
     const right = o.separator === 'buffer_2' ? [] : o.separator === 'buffer_3' ? [181] : [69, 181];
     const top = o.separator === 'buffer_2' || o.separator === 'buffer_3';
     return svg`${left.map((y) => rect(0, y, 20, 9, 3, BRASS))}${right.map((y) => rect(160, y, 19, 9, 3, BRASS))}
-      ${top ? rect(81.5, 0, 9, 10, 3, BRASS) : nothing}${o.separator === 'buffer_2' ? rect(81.5, 240, 9, 10, 3, BRASS) : nothing}${vessel(179, 250, 40, 44, 92, 184)}`;
+      ${top ? rect(81.5, 0, 9, 10, 3, BRASS) : nothing}${o.separator === 'buffer_2' ? rect(81.5, 240, 9, 10, 3, BRASS) : nothing}${vessel('buffer', o.water, 179, 250, 40, 44, 92, 184)}`;
   },
-  header: () => svg`${shadow(28, 176, 24)}${[41, 131].map((y) => svg`${rect(0, y, 16, 8, 2, BRASS)}${rect(40, y, 16, 8, 2, BRASS)}`)}
+  header: (o) => svg`${shadow(28, 176, 24)}${[41, 131].map((y) => svg`${rect(0, y, 16, 8, 2, BRASS)}${rect(40, y, 16, 8, 2, BRASS)}`)}
     ${rect(20, 164, 16, 12, 2, '#343d4e')}${rect(10, 6, 36, 162, 16, 'url(#cyl)', { stroke: '#6b768a' })}
-    ${rect(17, 22, 22, 130, 10, '#39445a')}${rect(19, 24, 18, 126, 8, 'url(#wat)')}${rect(19, 24, 18, 126, 8, SHINE)}${rect(24, 0, 8, 8, 2, BRASS)}`,
-  volumiser: () => svg`${rect(0, 23, 16, 10, 3, BRASS)}${rect(104, 23, 16, 10, 3, BRASS)}${rect(10, 2, 100, 52, 22, 'url(#cas)', { stroke: '#6b768a' })}
-    ${line('M30 3V53M90 3V53', '#8b96a8', 2)}${rect(38, 14, 44, 28, 10, '#39445a')}${rect(40, 16, 40, 24, 9, 'url(#wat)')}`,
+    ${rect(17, 22, 22, 130, 10, '#39445a')}${passing(o.on, 19, 24, 18, 126, 8, 'water-on')}${rect(19, 24, 18, 126, 8, SHINE)}${rect(24, 0, 8, 8, 2, BRASS)}`,
+  volumiser: (o) => svg`${rect(0, 23, 16, 10, 3, BRASS)}${rect(104, 23, 16, 10, 3, BRASS)}${rect(10, 2, 100, 52, 22, 'url(#cas)', { stroke: '#6b768a' })}
+    ${line('M30 3V53M90 3V53', '#8b96a8', 2)}${rect(38, 14, 44, 28, 10, '#39445a')}${passing(o.on, 40, 16, 40, 24, 9, 'water-on back')}`,
   diverter: (o) => svg`${rect(0, 42.5, 46, 9, 3, BRASS)}${rect(18.5, 46, 9, 26, 3, BRASS)}${rect(7, 2, 32, 32, 6, CASE, { stroke: RIM })}${disc(23, 18, 10, '#1b2434')}
     ${rect(19, 33, 8, 10, 1, '#5e6a7e')}${disc(23, 47, 9, BRASS, '#6b4f1c')}
     ${o.diverter ? svg`<path class="pointer" d=${o.diverter === 'dhw' ? 'M23 11V24M18.5 20L23 25L27.5 20' : 'M16 18H29M25 13.5L30 18L25 22.5'} fill="none" stroke="#ff9a55" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`
@@ -138,7 +152,7 @@ export const SYMBOLS: Record<DeviceKind, (o: SymbolState) => SVGTemplateResult> 
 const stops = (list: [number, string, number?][]) => list.map(([at, color, opacity]) =>
   svg`<stop offset=${at} stop-color=${color} stop-opacity=${opacity ?? 1}/>`);
 export const DEFS = svg`<defs>
-  <linearGradient id="wat" x1="0" y1="0" x2="0" y2="1">${stops([[0, '#ff7a3a'], [0.5, '#c98a86'], [1, '#3f8fe0']])}</linearGradient>
+  <linearGradient id="wat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--hot)"/><stop offset="1" style="stop-color:var(--cold)"/></linearGradient>
   <linearGradient id="cas" x1="0" y1="0" x2="1" y2="1">${stops([[0, '#ffffff'], [1, '#b3bccb']])}</linearGradient>
   <linearGradient id="cyl" x1="0" y1="0" x2="1" y2="0">${stops([[0, '#8f9aac'], [0.25, '#ffffff'], [0.6, '#d5dbe5'], [1, '#7d889b']])}</linearGradient>
   <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">${stops([[0, '#000', 0.35], [0.25, '#fff', 0.45], [0.45, '#fff', 0], [1, '#000', 0.4]])}</linearGradient>

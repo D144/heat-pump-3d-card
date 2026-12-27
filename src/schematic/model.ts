@@ -39,6 +39,8 @@ export interface SchematicModel {
   flame: number;
   diverter: 'dhw' | 'heating' | null;
   temps: { outdoor: string; flow: string; ret: string; dhwTop: string; dhwBottom: string; bufTop: string; bufBottom: string };
+  /** Measured water at the top and bottom of each tank (°C). */
+  water: { dhw: [number | null, number | null]; buffer: [number | null, number | null] };
   /** The unmixed circuit's supply label; null without such a circuit. */
   directFlow: string | null;
   boilerReadings: SchematicReading[];
@@ -109,6 +111,7 @@ export function buildModel(cfg: HeatPumpCardConfig, state: PlantState | undefine
     diverter: s.diverter,
     temps: { outdoor: temp(temps?.outdoor), flow: temp(temps?.flow), ret: temp(temps?.ret), dhwTop: temp(temps?.dhwTop),
       dhwBottom: temp(temps?.dhwBottom), bufTop: temp(temps?.bufTop), bufBottom: temp(temps?.bufBottom) },
+    water: { dhw: [temps?.dhwTop ?? null, temps?.dhwBottom ?? null], buffer: [temps?.bufTop ?? null, temps?.bufBottom ?? null] },
     // never guessed: no pump reading = "no data"
     directFlow: !parts.mains.direct.length ? null : s.directFlow === null ? t(lang, 'common.noData')
       : cfg.circuits.direct.flow_temp ? temp(temps?.direct) : t(lang, s.directFlow ? 'chip.running' : 'chip.off'),

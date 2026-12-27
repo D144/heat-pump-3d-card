@@ -2,7 +2,7 @@
  * The full drawing, left to right: supply along the top (S), return along the bottom (B), each device between them.
  * Devices the plant lacks leave no gap.
  */
-import { DEVICE, Sheet, portOf, roomFor, rowsOf, textWidth, type Layout, type Pt } from './geometry';
+import { DEVICE, Sheet, portOf, roomFor, rowsOf, textWidth, wrapText, type Layout, type Pt } from './geometry';
 import type { SchematicModel } from './model';
 import { plumbing } from './plumbing';
 import { t, type Lang } from '../i18n';
@@ -107,7 +107,7 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
     s.text('dhw_top', c.box.x + 60, 262 + dy, m.temps.dhwTop, { tone: 'hot', pill: true });
     s.text('dhw_bottom', c.box.x + 60, 400 + dy, m.temps.dhwBottom, { tone: 'cold', pill: true, engineer: true });
     if (m.on[pl.out]) {
-      s.text('route', dv + 30, S - 16, t(lang, m.diverter === 'dhw' ? 'sch.hotWater' : m.diverter === 'heating' ? 'sch.spaceHeating' : 'sch.routeUnknown'),
+      s.text('route', dv + 30, S - 16, t(lang, m.diverter === 'dhw' ? 'sch.hotWater' : m.diverter === 'heating' ? (m.cooling ? 'mode.cooling' : 'sch.spaceHeating') : 'sch.routeUnknown'),
         { tone: 'muted', anchor: 'start' });
     }
     routeEnd = dv + 30 + Math.max(...(['sch.hotWater', 'sch.spaceHeating', 'sch.routeUnknown'] as const).map((k) => textWidth(t(lang, k), SMALL)));
@@ -215,7 +215,7 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
   const most = Math.max(...rows.flat().map((r) => r.zones.length));
   const pumped = pl.groups.some((g) => g.pump);
   const gx = Math.max(pumped ? x + 200 : x + 80, pumped ? 0 : routeEnd);
-  const zx = gx + 16, cw = most > 2 ? 124 : 158;
+  const zx = gx + 16, cw = most > 2 ? 136 : 158;
   let right = zx + cw * most;
   const starts = pl.groups.map((g, i) => ({ y: rows[i][0].yf, keys: g.keys }));
   const isDirect = parts.direct;
@@ -261,8 +261,9 @@ export function layoutWide(m: SchematicModel, lang: Lang): Layout {
         s.pipe(`zone_${z.index}_flow`, [`zone_${z.index}_flow`], 'flow', [[cx, row.yf], [cx, f.y]]);
         s.pipe(`zone_${z.index}_return`, [`zone_${z.index}_return`], 'return', [[cx, f.y + f.h], [cx, row.yr]]);
         s.device(`zone_${z.index}`, z.type, cx - 44, f.y + 16, { role: `zone_${z.index}`, zone: z.index });
-        s.text(`zone_${z.index}_name`, cx, f.y + 102, z.name, { max: cw - 18, zone: z.index });
-        s.text(`zone_${z.index}_value`, cx, f.y + 125, z.value, { max: cw - 18, tone: 'muted', zone: z.index });
+        const lines = wrapText(z.name, SMALL, cw - 18), two = lines.length > 1;
+        lines.forEach((line, j) => s.text(`zone_${z.index}_name${j ? '_2' : ''}`, cx, f.y + (two ? 95 + 17 * j : 102), line, { max: cw - 18, zone: z.index, whole: z.name }));
+        s.text(`zone_${z.index}_value`, cx, f.y + (two ? 131 : 125), z.value, { max: cw - 18, tone: 'muted', zone: z.index });
       });
     });
   });

@@ -39,6 +39,7 @@ import { boilerReadings, boilerReadingText, type BoilerReading } from '../ui/boi
 import { QualityGovernor, QUALITY_LEVELS, type QualityLevel } from './quality';
 import { loopColor } from './zones';
 import { buildFanCoils, buildRadiators, tintEmissiveByVertexColor } from './emitter-rigs';
+import { NO_DATA, tempRgb } from './temp-color';
 
 type Manifest = Record<string, { nodes: string[]; stretch?: { base: number; length: number; scale: string[]; innerDiameter: number }; loopLength?: number }>;
 const MANIFEST = manifestJson as Manifest;
@@ -78,17 +79,7 @@ function pulseTexture(): THREE.CanvasTexture {
   return t;
 }
 
-function tempColor(T: number): THREE.Color {
-  const stops: [number, number[]][] = [[18, [0.18, 0.48, 1]], [30, [0.49, 0.61, 0.78]], [38, [1, 0.69, 0.4]], [50, [1, 0.29, 0.09]]];
-  if (T <= stops[0][0]) return new THREE.Color(...stops[0][1]);
-  for (let i = 1; i < stops.length; i++) {
-    if (T <= stops[i][0]) {
-      const [a, ca] = stops[i - 1], [b, cb] = stops[i], k = (T - a) / (b - a);
-      return new THREE.Color(...ca.map((x, j) => x + (cb[j] - x) * k));
-    }
-  }
-  return new THREE.Color(...stops[stops.length - 1][1]);
-}
+const tempColor = (T: number) => new THREE.Color(...tempRgb(T));
 
 function roundedPath(pts: THREE.Vector3[], r = 0.08): THREE.CurvePath<THREE.Vector3> {
   const path = new THREE.CurvePath<THREE.Vector3>();
@@ -594,7 +585,6 @@ export async function createRuntime(host: HTMLElement, cfg: HeatPumpCardConfig, 
   }
   // Only the tanks the plant has (a Direct plant has no buffer, and no cylinder when hot water is off).
   const waterDhw = dhw ? waterRig(dhw) : null, waterBuf = buffer ? waterRig(buffer) : null;
-  const NO_DATA: [number, number, number] = [0.33, 0.36, 0.4];
   const rgb = (c: THREE.Color): [number, number, number] => [c.r, c.g, c.b];
   function paintWater(w: WaterRig, top: number | null, bottom: number | null, thermocline: number, soft = 0.2) {
     const sig = `${top}|${bottom}|${thermocline.toFixed(3)}`;

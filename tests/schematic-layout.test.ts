@@ -59,10 +59,21 @@ describe('full drawing', () => {
   it('long_names_are_cut', () => {
     const name = 'Σαλόνι με θέα στη θάλασσα και μεγάλο μπαλκόνι στον όροφο';
     const l = wide({ template: 'buffered', zones: zones(3, 0, () => name) });
-    const text = l.texts.find((t) => t.id === 'zone_0_name')!;
-    expect(text.text.endsWith('…')).toBe(true);
-    expect(text.full).toBe(name);
-    expect(textWidth(text.text, text.size)).toBeLessThan(130);
+    const lines = l.texts.filter((t) => t.id.startsWith('zone_0_name'));
+    expect(lines).toHaveLength(2);
+    expect(lines[1].text.endsWith('…')).toBe(true);
+    expect(lines[1].full).toBe(name);
+    for (const t of lines) expect(textWidth(t.text, t.size)).toBeLessThan(130);
+  });
+
+  it('similar_room_names_stay_apart', () => {
+    const shown = (n: number, name: (i: number) => string) => {
+      const l = wide({ template: 'buffered', zones: zones(n, 0, name) });
+      return Array.from({ length: n }, (_, i) => l.texts.filter((t) => t.id.startsWith(`zone_${i}_name`)).map((t) => t.text));
+    };
+    expect(shown(4, (i) => `Living room ${i + 1}`)).toEqual([1, 2, 3, 4].map((n) => [`Living room ${n}`]));
+    expect(shown(4, (i) => `Υπνοδωμάτιο ${i + 1}`)).toEqual([1, 2, 3, 4].map((n) => [`Υπνοδωμάτιο ${n}`]));
+    expect(shown(3, (i) => `Υπνοδωμάτιο παιδιών ${i + 1}`)).toEqual([1, 2, 3].map((n) => ['Υπνοδωμάτιο', `παιδιών ${n}`]));
   });
 
   it('readings_do_not_move_the_drawing', () => {

@@ -9,6 +9,7 @@ import { DEVICE, textBox, type Box, type Layout, type PlacedDevice, type PlacedP
 import { layoutColumns, layoutUpright } from './layout-upright';
 import { layoutWide } from './layout-wide';
 import { buildModel, type SchematicModel } from './model';
+import { plumbing } from './plumbing';
 import { DEFS, SYMBOLS, type SymbolState } from './symbols';
 
 const BRIDGE = 9;
@@ -117,9 +118,12 @@ export class HeatPumpSchematic extends LitElement {
       : d.kind === 'cylinder' ? !!m.on.to_dhw
       : d.id === 'mixed_pump' ? m.mixedPump
       : d.id === 'direct_pump' ? m.directPump
+      : d.kind === 'header' ? m.on[plumbing(m, this.lang).source] || m.mixedPump || m.directPump
+      : d.kind === 'volumiser' ? !!m.on.volumiser_out
       : m.compressor;
     const look: SymbolState = {
       on, fanOn: zone?.fanOn, flame: m.flame, fuel: m.fuel, diverter: m.diverter, pelletLevel: m.pelletLevel, separator: m.parts.separator,
+      water: d.kind === 'cylinder' ? m.water.dhw : d.kind === 'buffer' ? m.water.buffer : undefined,
       display: arrangement === 'wide' ? m.temps.flow.replace(/\s*°.*$/, '°') : undefined,
     };
     const turn = d.turn === 'cw' ? `translate(${h} 0) rotate(90)` : d.turn === 'swap' ? 'matrix(0 1 1 0 0 0)' : '';
@@ -203,6 +207,7 @@ export class HeatPumpSchematic extends LitElement {
     .hit { fill: transparent; stroke: transparent; stroke-width: 2.5; }
     [role='button']:hover .hit { stroke: var(--mut); }
     [role='button']:focus-visible .hit { stroke: var(--tx); stroke-width: 3.5; }
+    .water-on.back { fill: var(--cold); }
     @media (prefers-reduced-motion: no-preference) {
       .dash { animation: flow 1.1s linear infinite; }
       .dash.back { animation-direction: reverse; }
