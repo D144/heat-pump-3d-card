@@ -116,6 +116,11 @@ export const el: Record<TKey, string> = {
   'read.boilerElectricity': 'Ηλεκτρική ισχύς λέβητα',
   'read.boilerFuel': 'Ενέργεια καυσίμου λέβητα',
 
+  'sch.asText': 'Λεπτομέρειες σε κείμενο',
+  'sch.bufTitle': 'Εγκατάσταση με δοχείο αδρανείας',
+  'sch.bufAria': 'Σωληνώσεις συστήματος με δοχείο αδρανείας',
+  'sch.heatOnlyTitle': 'Μόνο θέρμανση χώρων',
+  'sch.heatOnlyAria': 'Σωληνώσεις συστήματος μόνο για θέρμανση',
   'sch.directAria': 'Σωληνώσεις απευθείας συστήματος',
   'sch.directTitle': 'Απευθείας στα τερματικά',
   'sch.emitters': 'Τερματικά θέρμανσης χώρων',

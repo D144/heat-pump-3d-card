@@ -1,6 +1,6 @@
 import { LitElement, css, nothing } from 'lit';
 import { html, unsafeStatic } from 'lit/static-html.js';
-import { CARD_TAG, CARD_NAME, EDITOR_TAG, ENGINEER_KEY, HINT_TAG, HUD_TAG } from './identity';
+import { CARD_TAG, CARD_NAME, EDITOR_TAG, ENGINEER_KEY, HINT_TAG, HUD_TAG, SCHEMATIC_TAG } from './identity';
 import type { HomeAssistant } from './types';
 import { validateConfig, type HeatPumpCardConfig, type HeatSource, type Separator } from './config';
 import { deriveState, deriveState as _derive, type PlantState } from './state/derive';
@@ -17,14 +17,23 @@ import { liveAlerts, trackCompressor, type AlertMemory } from './state/alerts';
 import { fetchHistory, historyEntityIds, overviewStyles, renderOverview } from './ui/overview';
 import { plantParts } from './scene/plant';
 import { SEPARATOR_PLUMBING } from './scene/separator-layout';
+import { roleEntity } from './schematic/model';
+import './schematic/element';
 import './ui/hud';
 import './editor/editor';
 
 const hudTag = unsafeStatic(HUD_TAG);
+const schematicTag = unsafeStatic(SCHEMATIC_TAG);
 const hintTag = unsafeStatic(HINT_TAG);
 const readEngineer = (): boolean => {
   try { return localStorage.getItem(ENGINEER_KEY) === '1'; } catch { return false; }
 };
+
+/** What each layout is called in the 2D view. */
+const PLANT_TEXT = {
+  buffered: { title: 'sch.bufTitle', aria: 'sch.bufAria' }, heating_only: { title: 'sch.heatOnlyTitle', aria: 'sch.heatOnlyAria' },
+  separated: { title: 'sch.sepTitle', aria: 'sch.sepAria' }, direct: { title: 'sch.directTitle', aria: 'sch.directAria' },
+} as const satisfies Record<HeatPumpCardConfig['template'], { title: TKey; aria: TKey }>;
 
 export class HeatPump3dCard extends LitElement {
   static properties = { _showSchematic: { state: true }, _config: { state: true }, _error: { state: true }, _state: { state: true }, _engineer: { state: true },
@@ -140,16 +149,27 @@ export class HeatPump3dCard extends LitElement {
     .stage .chip.pair b { display: block; } .stage .chip.pair b.hot { color: #ffb27a; } .stage .chip.pair b.cold { color: #8cc8ff; }
     .stage .chip.engonly { display: none; } .stage.eng .chip.engonly { display: block; }
     .stage .chip-stack { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 4px; max-width: 250px; pointer-events: none; }
+    /* The 2D view: the 3D view's frame around the drawing, which starts below the headline numbers and sets the height. */
+    .stage2d { position: relative; background: #0b0f19; container-type: inline-size; }
+    .sheet { box-sizing: border-box; min-height: 280px; padding: 128px 12px 16px; }
+    .stage2d.light { background: #f7f9fc; }
+    .stage2d .setup, .stage2d .notice { position: static; transform: none; box-sizing: border-box; width: fit-content; max-width: 100%; margin: 0 auto 12px; }
+    .stage2d .notice { padding: 6px 12px; border-radius: 8px; font: 13px/1.4 system-ui, sans-serif; color: #f2f5fb; background: rgba(255, 166, 0, 0.16); border: 1px solid rgba(255, 166, 0, 0.4); }
+    .stage2d.light .notice { color: #1b2230; }
+    .as-text { padding: 12px 16px; background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color, #222); }
+    .as-text summary { cursor: pointer; }
     /* The save button keeps its text only where it clears the status sentence (Greek is the longest). */
     @container (max-width: 1100px) { .save-view span { display: none; } }
     /* Medium cards: the button row would reach the KPI row, so it moves to the bottom-right corner. */
     @container (max-width: 960px) {
       .view-actions { top: auto; bottom: 8px; right: 8px; max-width: calc(100% - 16px); }
+      .sheet { padding-bottom: 56px; }
     }
     /* Half a tablet and narrower: chips would cover each other, so only the main ones stay, without their names. */
     @container (max-width: 760px) {
       .stage .chip span { display: none; }
       .stage .chip.minor { display: none; }
+      .sheet { padding-top: 84px; }
       .view-actions .view-button { padding: 4px 7px; font-size: 12px; }
       .stage .setup { bottom: 62px; box-sizing: border-box; width: max-content; }
     }
@@ -163,7 +183,7 @@ export class HeatPump3dCard extends LitElement {
       .view-actions .lang-button { padding: 3px 5px; min-width: 0; }
     }
     /* Phones: the status sentence sits above the buttons, so the setup message goes above both. */
-    @container (max-width: 460px) { .stage .setup { bottom: 76px; } }
+    @container (max-width: 460px) { .stage .setup { bottom: 76px; } .sheet { padding-bottom: 92px; } }
     .setup { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 3; max-width: 80%;
       padding: 10px 16px; border-radius: 12px; background: rgba(16, 20, 32, 0.78); border: 1px solid rgba(255, 255, 255, 0.12);
       color: #e9eef8; font: 13px/1.4 system-ui, sans-serif; text-align: center; }
@@ -352,16 +372,7 @@ export class HeatPump3dCard extends LitElement {
 
   /** Tap a component → HA's more-info (history) popup for its main entity. */
   protected _onPick(role: string): void {
-    const e = this._config?.entities;
-    if (!e) return;
-    const zone = /^zone_(\d+)$/.exec(role);
-    const ROLE_ENTITY: Record<string, string | undefined> = {
-      outdoor: e.outdoor_temp, dhw: e.dhw_top, buffer: e.buffer_top, hydro: e.flow_temp, circulator: e.secondary_pump_power,
-      boiler: e.boiler_running ?? e.boiler_supply,
-    };
-    const z = zone ? this._config?.zones[Number(zone[1])] : undefined;
-    const entityId = zone ? z?.control ?? z?.temperature : ROLE_ENTITY[role];
-    this._openEntity(entityId);
+    if (this._config) this._openEntity(roleEntity(this._config, role));
   }
 
   private _openEntity(entityId?: string): void {
@@ -475,8 +486,8 @@ export class HeatPump3dCard extends LitElement {
     ].filter(({ id }) => cfg.zones.some((zone) => zone.circuit === id)
       || (id === 'mixed' ? cfg.secondary_pump : !!cfg.circuits.direct.pump));
 
-    return html`<section class="schematic" aria-label=${tr('sch.sepAria')}>
-      <h3>${tr('sch.sepTitle')}</h3>
+    return html`<section class="schematic" aria-label=${tr(PLANT_TEXT[cfg.template].aria)}>
+      <h3>${tr(PLANT_TEXT[cfg.template].title)}</h3>
       ${cfg.source !== 'boiler' ? html`<div class="pipe-node">${tr(cfg.unit.kind === 'monobloc' ? 'sch.monobloc' : 'sch.split')}
         ${cfg.source === 'hybrid' ? html` · ${tr(s?.compressor === true ? 'sch.compressorRunning' : s?.compressor === false ? 'sch.compressorOff' : 'sch.noActivity')}` : nothing}
       </div>` : nothing}
@@ -596,7 +607,8 @@ export class HeatPump3dCard extends LitElement {
     </details>`;
   }
 
-  private _statusView(schematic?: HeatPumpCardConfig, bufferedFallback = false) {
+  /** The plain status card (`view: status`). */
+  private _statusView() {
     const s = this._state;
     const e = this._config?.entities;
     const source = this._config?.source ?? 'heat_pump';
@@ -619,12 +631,6 @@ export class HeatPump3dCard extends LitElement {
       <div class="status-head"><h2>${tr(source === 'boiler' ? 'status.boiler' : source === 'hybrid' ? 'status.hybrid' : 'status.heatPump')}</h2>
         ${this._languageButton()}</div>
       ${this._attentionBanner()}
-      ${bufferedFallback ? html`<div class="notice">
-        ${this._error ? html`<p role="status">${tr('status.unavailable3d', { error: this._error })}</p>` : nothing}
-        <button type="button" class="view-button" title=${tr(this._error ? 'btn.retry3d' : 'btn.show3d')}
-          aria-label=${tr(this._error ? 'btn.retry3d' : 'btn.show3d')} @click=${() => this._setSchematic(false)}>
-          ${tr(this._error ? 'btn.retry3d' : 'btn.show3d.short')}</button>
-      </div>` : nothing}
       ${s && s.mode !== 'unknown' && this._config ? html`<p class="say">${plainStatus(s, this._config, l).text}</p>`
         : mode ? html`<p>${mode}</p>` : nothing}
       ${available.length ? html`<dl class="readings">
@@ -635,8 +641,6 @@ export class HeatPump3dCard extends LitElement {
         ? tr('status.waiting')
         : tr(source === 'boiler' ? 'status.pickBoiler' : 'status.pickHeatPump')}</p>` : nothing}
       ${this._efficiencyView()}
-      ${schematic && (schematic.template === 'separated' || (bufferedFallback && schematic.template !== 'direct')) ? this._separatedSchematic(schematic)
-        : schematic ? this._directSchematic(schematic) : nothing}
       ${this._equipmentDetails()}
       ${this._overviewView()}
     </section></ha-card>`;
@@ -653,13 +657,61 @@ export class HeatPump3dCard extends LitElement {
       : html`<div class="setup">${this._t('setup.heatPump')}</div>`;
   }
 
+  /** The headline numbers, the plain sentence and the engineer panel, over the 3D stage and the 2D drawing. */
+  private _hud(light = false) {
+    const c = this._config, s = this._state, l = this.language;
+    return html`<${hudTag} .state=${s} .status=${c ? plainStatus(s, c, l) : undefined} .parts=${c ? plantParts(c) : undefined}
+      .boilerRows=${c && s ? boilerRows(c, s, l) : undefined} ?engineer=${this._engineer} ?light=${light} .lang=${l}></${hudTag}>`;
+  }
+
+  private _engineerButton() {
+    return html`<button type="button" class="view-button" title=${this._t('btn.engineer')} aria-label=${this._t('btn.engineer')}
+      aria-pressed=${this._engineer} @click=${() => this._toggleEngineer()}>${this._t('btn.engineer.short')}</button>`;
+  }
+
+  /** Home Assistant's light or dark mode; the browser's preference where Home Assistant does not say. */
+  private get _light(): boolean {
+    const dark = this._hass?.themes?.darkMode;
+    return dark === undefined ? globalThis.matchMedia?.('(prefers-color-scheme: light)').matches === true : !dark;
+  }
+
+  /** The animated drawing in the 3D view's frame: for Show 2D and whenever 3D cannot run. */
+  private _schematicView(cfg: HeatPumpCardConfig) {
+    const l = this.language;
+    const light = this._light;
+    const back = this._error ? 'btn.retry3d' : 'btn.show3d';
+    return html`<ha-card lang=${l}>
+      <div class="stage2d ${light ? 'light' : ''}">
+        ${this._hud(light)}
+        <div class="view-actions">
+          <button type="button" class="view-button" title=${this._t(back)} aria-label=${this._t(back)} @click=${() => this._setSchematic(false)}>
+            ${this._t(this._error ? 'btn.retry3d' : 'btn.show3d.short')}</button>
+          ${this._engineerButton()}
+          ${this._languageButton()}
+        </div>
+        <div class="sheet">
+          ${this._error ? html`<p class="notice" role="status">${this._t('status.unavailable3d', { error: this._error })}</p>` : nothing}
+          ${this._setupHint()}
+          <${schematicTag} .config=${cfg} .state=${this._state} .lang=${l} .label=${this._t(PLANT_TEXT[cfg.template].aria)}
+            ?engineer=${this._engineer} ?light=${light} @schematic-pick=${(e: CustomEvent<{ role: string }>) => this._onPick(e.detail.role)}></${schematicTag}>
+        </div>
+      </div>
+      ${this._attentionBanner()}
+      ${this._efficiencyView()}
+      <details class="as-text"><summary>${this._t('sch.asText')}</summary>
+        ${cfg.template === 'direct' ? this._directSchematic(cfg) : this._separatedSchematic(cfg)}</details>
+      ${this._equipmentDetails()}
+      ${this._overviewView()}
+    </ha-card>`;
+  }
+
   render() {
     if (this._config?.view === 'status') return this._statusView();
-    if (this._config && (this._error || this._showSchematic)) return this._statusView(this._config, true);
+    if (this._config && (this._error || this._showSchematic)) return this._schematicView(this._config);
     const l = this.language;
     return html`<ha-card lang=${l}>
       <div class="stage ${this._engineer ? 'eng' : ''}">
-        <${hudTag} .state=${this._state} .status=${this._config ? plainStatus(this._state, this._config, l) : undefined} .parts=${this._config ? plantParts(this._config) : undefined} .boilerRows=${this._config && this._state ? boilerRows(this._config, this._state, l) : undefined} ?engineer=${this._engineer} .lang=${l}></${hudTag}>
+        ${this._hud()}
         ${this._setupHint()}
         <div class="view-note" role="status">${this._note}</div>
         <div class="view-actions">
@@ -668,8 +720,7 @@ export class HeatPump3dCard extends LitElement {
           ${this._saveViewButton()}
           <button type="button" class="view-button" title=${t(l, 'btn.show2d')} aria-label=${t(l, 'btn.show2d')}
             @click=${() => this._setSchematic(true)}>${t(l, 'btn.show2d.short')}</button>
-          <button type="button" class="view-button" title=${t(l, 'btn.engineer')} aria-label=${t(l, 'btn.engineer')}
-            aria-pressed=${this._engineer} @click=${() => this._toggleEngineer()}>${t(l, 'btn.engineer.short')}</button>
+          ${this._engineerButton()}
           ${this._languageButton()}
         </div>
       </div>

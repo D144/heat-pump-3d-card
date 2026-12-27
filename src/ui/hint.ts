@@ -15,8 +15,8 @@ export class Hp3dHint extends LitElement {
     :host { position: relative; display: inline-block; pointer-events: auto; vertical-align: middle; text-transform: none;
       letter-spacing: normal; }
     .i { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px;
-      border-radius: 50%; font: 600 11px/1 system-ui, sans-serif; color: #9aa6bf; border: 1px solid rgba(154, 166, 191, 0.5); }
-    .i:hover, .i:focus-visible, :host([open]) .i { color: #e9eef8; border-color: #e9eef8; }
+      border-radius: 50%; font: 600 11px/1 system-ui, sans-serif; color: var(--hint, #9aa6bf); border: 1px solid var(--hint, rgba(154, 166, 191, 0.5)); }
+    .i:hover, .i:focus-visible, :host([open]) .i { color: var(--hint-strong, #e9eef8); border-color: var(--hint-strong, #e9eef8); }
     .i:focus-visible { outline: 2px solid var(--primary-color, #8fb3ff); outline-offset: 2px; }
     .tip { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(240px, 70vw);
       padding: 8px 10px; border-radius: 8px; background: rgba(10, 14, 24, 0.94); border: 1px solid rgba(255, 255, 255, 0.12);

@@ -126,6 +126,11 @@ export const en = {
   'read.boilerFuel': 'Boiler fuel energy',
 
   // 2D schematic
+  'sch.asText': 'Details as text',
+  'sch.bufTitle': 'Plant with buffer tank',
+  'sch.bufAria': 'Buffered system pipework',
+  'sch.heatOnlyTitle': 'Space heating only',
+  'sch.heatOnlyAria': 'Heating-only system pipework',
   'sch.directAria': 'Direct system pipework',
   'sch.directTitle': 'Direct to emitters',
   'sch.emitters': 'Space heating emitters',

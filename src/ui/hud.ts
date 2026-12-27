@@ -18,7 +18,7 @@ const REASON_LABEL: Record<string, TKey> = {
 /** Overlay: three headline numbers, the mode pill and (optionally) the engineer panel. */
 export class Hp3dHud extends LitElement {
   static properties = { state: { attribute: false }, status: { attribute: false }, engineer: { type: Boolean }, parts: { attribute: false },
-    boilerRows: { attribute: false }, lang: { type: String, reflect: true } };
+    boilerRows: { attribute: false }, lang: { type: String, reflect: true }, light: { type: Boolean, reflect: true } };
   state?: PlantState;
   /** The plain one-line sentence (plainStatus); a shorter variant shows on narrow cards. */
   status?: PlainStatus;
@@ -27,11 +27,21 @@ export class Hp3dHud extends LitElement {
   /** The boiler's mapped fuel readings and fuel use (boilerRows); none on a heat-pump plant. */
   boilerRows?: { title: string; value: string }[];
   engineer = false;
+  /** On the 2D view's light background. */
+  light = false;
   lang: Lang = 'en';
 
   static styles = css`
     :host { position: absolute; inset: 0; z-index: 1; pointer-events: none; color: #e9eef8;
       font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, system-ui, sans-serif)); }
+    :host([light]) { color: #1b2230; --hint: #56627a; --hint-strong: #1b2230; }
+    :host([light]) :is(.l, .n small, .say) { color: #3c475c; text-shadow: none; }
+    :host([light]) .heat .n { color: #b8420f; }
+    :host([light]) .say.tone-warn { color: #8a4b00; }
+    :host([light]) :is(.pill, .eng) { background: rgba(255, 255, 255, 0.92); border-color: #c6cedb; }
+    :host([light]) .eng { color: #333f55; }
+    :host([light]) .eng b { color: #1c4fa8; }
+    :host([light]) .eng .sec { color: #5a667c; }
     .top { position: absolute; left: 22px; top: 16px; display: flex; gap: 32px; }
     .n { font-weight: 400; font-size: clamp(26px, 4.2vw, 44px); letter-spacing: -0.02em; line-height: 1; }
     .n small { font-size: 0.4em; font-weight: 400; color: #dfe6f5; margin-left: 3px; }
@@ -66,6 +76,7 @@ export class Hp3dHud extends LitElement {
       .say, .say.below { left: 14px; top: auto; bottom: 8px; max-width: calc(100% - 337px); box-sizing: border-box; display: flex;
         align-items: center; gap: 8px; padding: 5px 12px 5px 10px; border-radius: 14px; font-size: 13px; font-weight: 600;
         background: rgba(16, 20, 32, 0.8); border: 1px solid rgba(255, 255, 255, 0.14); }
+      :host([light]) .say { background: rgba(255, 255, 255, 0.94); border-color: #c6cedb; }
       .say .long { display: none; }
       .say .short { display: inline; }
       .say i, .say .up { display: inline-block; }

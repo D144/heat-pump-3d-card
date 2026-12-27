@@ -5,6 +5,7 @@ const createEngine = vi.fn();
 vi.mock('../src/scene/engine', () => ({ createEngine: (...a: unknown[]) => createEngine(...a) }));
 
 import '../src/heat-pump-3d-card';
+import { HUD_TAG } from '../src/identity';
 import type { HomeAssistant } from '../src/types';
 
 const CONFIG = { template: 'buffered', entities: { power: 'sensor.p' } };
@@ -144,7 +145,8 @@ describe('card lifecycle', () => {
     createEngine.mock.calls[0][2].onContextLost();
     await settle();
     expect(card.shadowRoot?.textContent).toContain('WebGL context was lost.');
-    expect(card.shadowRoot?.textContent).toContain('1.00 kW');
+    // the numbers now stand in the headline overlay, as in 3D
+    expect(card.shadowRoot?.querySelector(HUD_TAG)?.shadowRoot?.textContent).toContain('1.00 kW');
     expect(card.shadowRoot?.querySelector('.schematic')).not.toBeNull();
     const retry = [...card.shadowRoot!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Retry 3D')!;
     retry.click();
